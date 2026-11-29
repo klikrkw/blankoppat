@@ -1200,7 +1200,7 @@ export default function DokumenBaruPage() {
                           <span>
                             <span className="block text-[12.5px] font-medium">{e.nama}</span>
                             <span className="text-[11px] text-muted-foreground">
-                              NIK {e.nik} · {e.alamat}
+                              NIK {e.nik} · {formatEktpAddress(e)}
                             </span>
                           </span>
                           {p.ektp.some((x) => x.id === e.id) ? (

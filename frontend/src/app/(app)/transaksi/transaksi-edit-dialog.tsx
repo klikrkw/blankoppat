@@ -670,7 +670,12 @@ export function TransaksiEditDialog({
                         >
                           <span>
                             <span className="block text-[12.5px] font-medium">{e.nama}</span>
-                            <span className="text-[11px] text-muted-foreground">NIK {e.nik}</span>
+                            <span className="block text-[11px] text-muted-foreground">
+                              NIK {e.nik}
+                            </span>
+                            <span className="block text-[11px] text-muted-foreground">
+                              {formatEktpAddress(e)}
+                            </span>
                           </span>
                           {p.ektp.some((x) => x.id === e.id) ? (
                             <span className="text-primary">✓</span>
