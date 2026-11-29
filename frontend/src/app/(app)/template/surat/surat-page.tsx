@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Plus, Pencil, Trash2, ScrollText, AlertTriangle } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Plus, Pencil, Trash2, ScrollText, AlertTriangle, Search } from "lucide-react";
 import { toast } from "sonner";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -61,6 +61,7 @@ const emptyForm: SuratForm = {
 
 export default function SuratPage() {
   const [items, setItems] = useState<SuratRow[]>([]);
+  const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const pageSize = 10;
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -87,8 +88,19 @@ export default function SuratPage() {
 
   useEffect(load, []);
 
-  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
-  const paged = items.slice((page - 1) * pageSize, page * pageSize);
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((s) =>
+      [s.nama_surat, s.jenis_surat, s.keterangan ?? "", s.template?.name ?? ""]
+        .join(" ")
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [items, search]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   useEffect(() => {
     if (page > totalPages) {
@@ -217,12 +229,35 @@ export default function SuratPage() {
         </Button>
       </PageHeader>
 
-      <DataGrid items={paged} columns={columns} emptyTitle="Belum ada surat" />
+      <div className="relative mb-4 max-w-md">
+        <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
+          placeholder="Cari nama surat, jenis, keterangan, atau template..."
+          className="pl-9"
+        />
+      </div>
+
+      <DataGrid
+        items={paged}
+        columns={columns}
+        emptyTitle={search.trim() ? "Surat tidak ditemukan" : "Belum ada surat"}
+        emptyDescription={
+          search.trim() ? "Coba kata kunci lain." : undefined
+        }
+      />
 
       <div className="mt-4 flex items-center justify-between text-[12.5px] text-muted-foreground">
         <span>
-          Menampilkan {items.length === 0 ? 0 : (page - 1) * pageSize + 1}–
-          {Math.min(page * pageSize, items.length)} dari {items.length}
+          Menampilkan {filtered.length === 0 ? 0 : (page - 1) * pageSize + 1}–
+          {Math.min(page * pageSize, filtered.length)} dari {filtered.length}
+          {search.trim() && items.length !== filtered.length
+            ? ` (difilter dari ${items.length})`
+            : ""}
         </span>
         <div className="flex gap-1">
           <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
