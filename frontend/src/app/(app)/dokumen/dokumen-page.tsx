@@ -3,14 +3,24 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Download, FileText, Plus, Search } from "lucide-react";
+import { Download, FileText, Plus, Search, Trash2, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { downloadBlob } from "@/lib/download";
 import { PageHeader } from "@/components/page-header";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   Select,
   SelectContent,
@@ -39,6 +49,9 @@ function DokumenPageContent() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [transaksiFilter, setTransaksiFilter] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<DocumentItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [refresh, setRefresh] = useState(0);
   const pageSize = 10;
   const searchParams = useSearchParams();
   const txFilter = searchParams.get("tx") ?? "";
@@ -53,7 +66,7 @@ function DokumenPageContent() {
         });
     }, 250);
     return () => clearTimeout(t);
-  }, [search, page, status, transaksiFilter]);
+  }, [search, page, status, transaksiFilter, refresh]);
 
   const filtered = useMemo(
     () =>
@@ -75,6 +88,27 @@ function DokumenPageContent() {
       toast.error("Gagal mengunduh dokumen", {
         description: e instanceof Error ? e.message : undefined,
       });
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await api.deleteDocument(deleteTarget.id);
+      toast.success("Dokumen dihapus", {
+        description: res.file_removed
+          ? "Record dan file DOCX ikut dihapus dari storage."
+          : "Record dokumen dihapus.",
+      });
+      setDeleteTarget(null);
+      setRefresh((n) => n + 1);
+    } catch (e) {
+      toast.error("Gagal menghapus dokumen", {
+        description: e instanceof Error ? e.message : undefined,
+      });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -169,15 +203,26 @@ function DokumenPageContent() {
                         <StatusBadge status={d.status} />
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Unduh"
-                          disabled={!d.generated_file}
-                          onClick={() => handleDownload(d)}
-                        >
-                          <Download className="size-4" />
-                        </Button>
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Unduh"
+                            disabled={!d.generated_file}
+                            onClick={() => handleDownload(d)}
+                          >
+                            <Download className="size-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Hapus"
+                            className="text-destructive"
+                            onClick={() => setDeleteTarget(d)}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -206,15 +251,26 @@ function DokumenPageContent() {
                       </p>
                       <div className="mt-2 flex items-center justify-between">
                         <StatusBadge status={d.status} />
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Unduh"
-                          disabled={!d.generated_file}
-                          onClick={() => handleDownload(d)}
-                        >
-                          <Download className="size-4" />
-                        </Button>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Unduh"
+                            disabled={!d.generated_file}
+                            onClick={() => handleDownload(d)}
+                          >
+                            <Download className="size-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Hapus"
+                            className="text-destructive"
+                            onClick={() => setDeleteTarget(d)}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -250,6 +306,38 @@ function DokumenPageContent() {
           </div>
         </div>
       )}
+      {/* Konfirmasi hapus dokumen */}
+      <AlertDialog open={deleteTarget !== null} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <AlertDialogContent className="overflow-hidden sm:max-w-md">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-destructive via-destructive/70 to-destructive/30" />
+          <AlertDialogHeader>
+            <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-destructive/10 text-destructive sm:mx-0">
+              <AlertTriangle className="size-6" />
+            </div>
+            <AlertDialogTitle className="pt-2">Hapus dokumen?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Dokumen{" "}
+              <span className="font-semibold text-foreground">
+                {deleteTarget?.document_number}
+              </span>{" "}
+              ({deleteTarget?.title}) akan dihapus permanen beserta file DOCX-nya di storage.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleting}
+              onClick={(e) => {
+                e.preventDefault();
+                handleDelete();
+              }}
+              className={buttonVariants({ variant: "destructive" })}
+            >
+              {deleting ? "Menghapus..." : "Ya, Hapus"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

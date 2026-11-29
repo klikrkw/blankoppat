@@ -2,12 +2,23 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Download, Printer, Pencil, Save } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Download, Printer, Pencil, Save, Trash2, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { downloadBlob, printText } from "@/lib/download";
 import { PageHeader } from "@/components/page-header";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/status-badge";
@@ -20,11 +31,14 @@ type DocWithRefs = DocumentItem & {
 };
 
 export default function DokumenDetailPage({ id }: { id: string }) {
+  const router = useRouter();
   const [doc, setDoc] = useState<DocWithRefs | null>(null);
   const [text, setText] = useState<string>("");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     api.listDocuments().then((r) => setDoc(r.data.find((d) => d.id === id) ?? null));
@@ -87,6 +101,25 @@ export default function DokumenDetailPage({ id }: { id: string }) {
     }
   };
 
+  const handleDelete = async () => {
+    if (!doc) return;
+    setDeleting(true);
+    try {
+      const res = await api.deleteDocument(doc.id);
+      toast.success("Dokumen dihapus", {
+        description: res.file_removed
+          ? "Record dan file DOCX ikut dihapus dari storage."
+          : "Record dokumen dihapus.",
+      });
+      router.push("/dokumen");
+    } catch (e) {
+      toast.error("Gagal menghapus dokumen", {
+        description: e instanceof Error ? e.message : undefined,
+      });
+      setDeleting(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader title="Detail Dokumen" description={doc.document_number}>
@@ -108,6 +141,13 @@ export default function DokumenDetailPage({ id }: { id: string }) {
           </Button>
           <Button onClick={handleDownload} disabled={!doc.generated_file}>
             <Download className="size-4" /> Download DOCX
+          </Button>
+          <Button
+            variant="ghost"
+            className="text-destructive"
+            onClick={() => setConfirmDelete(true)}
+          >
+            <Trash2 className="size-4" /> Hapus
           </Button>
         </div>
       </PageHeader>
@@ -178,6 +218,36 @@ export default function DokumenDetailPage({ id }: { id: string }) {
           </Link>
         </Button>
       </div>
+
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent className="overflow-hidden sm:max-w-md">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-destructive via-destructive/70 to-destructive/30" />
+          <AlertDialogHeader>
+            <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-destructive/10 text-destructive sm:mx-0">
+              <AlertTriangle className="size-6" />
+            </div>
+            <AlertDialogTitle className="pt-2">Hapus dokumen?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Dokumen{" "}
+              <span className="font-semibold text-foreground">{doc.document_number}</span> akan
+              dihapus permanen beserta file DOCX-nya di storage.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleting}
+              onClick={(e) => {
+                e.preventDefault();
+                handleDelete();
+              }}
+              className={buttonVariants({ variant: "destructive" })}
+            >
+              {deleting ? "Menghapus..." : "Ya, Hapus"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

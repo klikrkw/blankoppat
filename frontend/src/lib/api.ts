@@ -1131,6 +1131,16 @@ export const api = {
     return await res.blob();
   },
 
+  async deleteDocument(
+    documentId: string
+  ): Promise<{ success: boolean; file_removed: boolean }> {
+    await delay(200);
+    return apiFetch<{ success: boolean; file_removed: boolean }>(
+      `/api/v1/documents/${documentId}`,
+      { method: "DELETE" }
+    );
+  },
+
   // ---- Subscription ----
   async getSubscription(): Promise<{ subscription: UserSubscription | null; history: UserSubscription[] }> {
     await delay(120);

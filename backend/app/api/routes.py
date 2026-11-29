@@ -84,6 +84,27 @@ router = APIRouter(prefix="/api/v1")
 STORAGE = Path(os.getenv("STORAGE_PATH", "./storage"))
 
 
+def _delete_stored_file(path_value: str) -> bool:
+    """Hapus file fisik dokumen dari storage.
+
+    Hanya file di dalam folder `documents` yang boleh dihapus agar nilai
+    `generated_file` yang tidak valid tidak menghapus file lain.
+    """
+    if not path_value:
+        return False
+    try:
+        root = (STORAGE / "documents").resolve()
+        path = Path(path_value).resolve()
+    except OSError:
+        return False
+    if path != root and root not in path.parents:
+        return False
+    if not path.is_file():
+        return False
+    path.unlink(missing_ok=True)
+    return True
+
+
 # ---------------------------------------------------------------------------
 # Util
 # ---------------------------------------------------------------------------
@@ -748,6 +769,13 @@ def serialize_ektp(e: Ektp, session: Optional[Session] = None) -> Dict[str, Any]
     }
 
 
+def _angka_bulat(value: Any) -> Any:
+    """Buang pecahan nol pada angka (100.0 -> 100) agar template menulis 100 m2."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
 def serialize_obyek(o: Obyek, session: Session) -> Dict[str, Any]:
     jenishak = session.get(JenisHak, o.jenishak_id) if o.jenishak_id else None
     wilayah = session.get(Wilayah, o.wilayah_id) if o.wilayah_id else None
@@ -759,8 +787,8 @@ def serialize_obyek(o: Obyek, session: Session) -> Dict[str, Any]:
         "nomor_hak": o.nomor_hak,
         "persil": o.persil,
         "klas": o.klas,
-        "luas_tanah": o.luas_tanah,
-        "luas_bangunan": o.luas_bangunan,
+        "luas_tanah": _angka_bulat(o.luas_tanah),
+        "luas_bangunan": _angka_bulat(o.luas_bangunan),
         "atas_nama": o.atas_nama,
         "penggunaan": o.penggunaan,
         "no_surat_ukur": o.no_surat_ukur,
@@ -2795,14 +2823,17 @@ def delete_transaksi(
     if tx is None:
         raise HTTPException(status_code=404, detail="Transaksi tidak ditemukan")
 
-    document_ids = session.execute(
-        select(Document.id).where(Document.transaction_id == tx_id)
-    ).scalars().all()
+    document_rows = session.execute(
+        select(Document.id, Document.generated_file).where(Document.transaction_id == tx_id)
+    ).all()
+    document_ids = [row[0] for row in document_rows]
+    document_files = {row[1] for row in document_rows if row[1]}
     if document_ids:
         for document_id in document_ids:
             session.execute(text("DELETE FROM document_snapshots WHERE document_id = :id"), {"id": document_id})
             session.execute(text("DELETE FROM document_parties WHERE document_id = :id"), {"id": document_id})
             session.execute(text("DELETE FROM document_objects WHERE document_id = :id"), {"id": document_id})
+            session.execute(text("DELETE FROM document_custom_values WHERE document_id = :id"), {"id": document_id})
         session.execute(text("DELETE FROM documents WHERE transaction_id = :tx_id"), {"tx_id": tx_id})
     session.execute(text("DELETE FROM custom_field_values WHERE transaksi_id = :tx_id"), {"tx_id": tx_id})
     session.execute(text("DELETE FROM pihak_ektp WHERE pihak_id IN (SELECT id FROM pihak WHERE transaksi_id = :tx_id)"), {"tx_id": tx_id})
@@ -2810,7 +2841,10 @@ def delete_transaksi(
     session.delete(tx)
     add_audit(session, user["id"], "DELETE_TRANSACTION", "transaksi", tx_id, f"Transaksi {tx.judul} dihapus beserta dokumen")
     session.commit()
-    return {"success": True}
+
+    # File fisik dihapus setelah commit agar tidak ada file yatim/hilang data.
+    files_removed = sum(1 for path in document_files if _delete_stored_file(path))
+    return {"success": True, "files_removed": files_removed}
 
 
 ROMAN_MONTHS = {1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII", 9: "IX", 10: "X", 11: "XI", 12: "XII"}
@@ -2891,9 +2925,11 @@ def update_transaksi(
     # Regenerate dokumen bila transaksi sudah punya dokumen, agar nomor/tanggal
     # di dokumen ikut ter-update sesuai data terbaru.
     existing_docs = session.execute(
-        select(Document.id).where(Document.transaction_id == tx.id)
-    ).scalars().all()
-    if existing_docs:
+        select(Document.id, Document.generated_file).where(Document.transaction_id == tx.id)
+    ).all()
+    existing_ids = [row[0] for row in existing_docs]
+    old_files = {row[1] for row in existing_docs if row[1]}
+    if existing_ids:
         surat_ids = body.surat_ids or [
             s for s in (session.execute(select(Document.surat_id).where(Document.transaction_id == tx.id)).scalars().all()) if s
         ]
@@ -2906,6 +2942,10 @@ def update_transaksi(
 
     add_audit(session, user["id"], "UPDATE_TRANSACTION", "transaksi", tx.id, f"Transaksi {tx.judul} diperbarui")
     session.commit()
+
+    # File dokumen lama dihapus setelah commit agar storage tidak menumpuk.
+    for stored in old_files:
+        _delete_stored_file(stored)
     return _serialize_transaksi_detail(tx, session)
 
 
@@ -3346,8 +3386,9 @@ def regenerate_document(
 
     # Hapus dokumen lama transaksi ini (snapshot + dokumen)
     old_docs = session.execute(
-        select(Document.id).where(Document.transaction_id == tx.id)
-    ).scalars().all()
+        select(Document.id, Document.generated_file).where(Document.transaction_id == tx.id)
+    ).all()
+    old_files = {row[1] for row in old_docs if row[1]}
     if old_docs:
         session.execute(
             text("DELETE FROM document_snapshots WHERE document_id IN (SELECT id FROM documents WHERE transaction_id = :t)"),
@@ -3374,6 +3415,10 @@ def regenerate_document(
         f"Regenerate {len(created)} dokumen",
     )
     session.commit()
+
+    # File dokumen lama dihapus setelah commit agar storage tidak menumpuk.
+    for stored in old_files:
+        _delete_stored_file(stored)
     return {"success": True, "documents": created}
 
 
@@ -3604,6 +3649,45 @@ def download_document(
     if not path.exists():
         raise HTTPException(status_code=404, detail="File tidak tersedia di storage")
     return FileResponse(path, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", filename=f"{doc.document_number}.docx")
+
+
+@router.delete("/documents/{document_id}")
+def delete_document(
+    document_id: str,
+    session: Session = Depends(session_dep),
+    user: dict = Depends(get_current_user),
+):
+    """Hapus record dokumen beserta file fisiknya di storage."""
+    doc = session.get(Document, document_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Dokumen tidak ditemukan")
+
+    stored_file = doc.generated_file or ""
+    judul = doc.title
+
+    for table in (
+        "document_snapshots",
+        "document_parties",
+        "document_objects",
+        "document_custom_values",
+    ):
+        session.execute(
+            text(f"DELETE FROM {table} WHERE document_id = :id"), {"id": document_id}
+        )
+    session.delete(doc)
+    add_audit(
+        session,
+        user["id"],
+        "DELETE_DOCUMENT",
+        "document",
+        document_id,
+        f"Dokumen {judul} dihapus",
+    )
+    session.commit()
+
+    # File dihapus setelah commit agar data tidak hilang kalau DB gagal.
+    file_removed = _delete_stored_file(stored_file)
+    return {"success": True, "file_removed": file_removed}
 
 
 # ---------------------------------------------------------------------------

@@ -160,6 +160,28 @@ def _expand_with_blocks(root: Any, context: Dict[str, Any]) -> None:
 IF_ANY_RE = re.compile(r"\{\{\s*(#if\b|/(?:if|endif)\b|else\b)", re.IGNORECASE)
 
 
+def _split_if_closer(text: str) -> tuple[str, str]:
+    """Pisahkan teks paragraf penutup pada `{{/if}}` yang cocok.
+
+    Dipakai saat `#if` mulai di paragraf lain. `{{/if}}` milik `#if`
+    bersarang di paragraf yang sama (mis. `{{#if @count>1}}...{{/if}}
+    {{p.nama}}{{/if}}`) tidak boleh dipakai sebagai penutup blok luar.
+    """
+    depth = 1
+    for match in IF_ANY_RE.finditer(text):
+        tag = match.group(1).lower()
+        if tag.startswith("#if"):
+            depth += 1
+        elif tag.startswith("/"):
+            depth -= 1
+            if depth == 0:
+                # IF_ANY_RE hanya mencocokkan nama tag; lewati penutup `}}`.
+                end = text.find("}}", match.end())
+                end = len(text) if end == -1 else end + 2
+                return text[: match.start()], text[end:]
+    return text, ""
+
+
 def _scan_if_block(children: list, start_index: int) -> tuple[int | None, int | None]:
     """Cari paragraf penutup `{{/if}}` dan `{{else}}` level teratas (nesting-aware)."""
     depth = 0
@@ -213,16 +235,17 @@ def _expand_if_blocks(root: Any, context: Dict[str, Any]) -> None:
 
             # Teks pada paragraf penutup sebelum `{{/if}}` masih bagian dari
             # blok (mis. `{{/each}} {{/if}}`), sedangkan teks setelahnya di luar.
-            end_before = ""
-            end_after = ""
+            # Posisi penutup dihitung dengan nesting agar `{{/if}}` milik
+            # `#if` bersarang di paragraf yang sama tidak salah dipakai.
             end_text = _paragraph_text(children[end])
-            end_m = IF_END_RE.search(end_text)
-            if end_m:
-                end_before = end_text[: end_m.start()].strip()
-                end_after = end_text[end_m.end() :].strip()
+            end_before, end_after = _split_if_closer(end_text)
+            end_before = end_before.strip()
+            end_after = end_after.strip()
 
             selected = [copy.deepcopy(n) for n in children[first:last]]
-            if end_before:
+            # Saat ada `{{else}}`, teks sebelum penutup milik cabang else
+            # sehingga hanya ikut kalau kondisi bernilai false.
+            if end_before and (else_index is None or not condition_true):
                 clone = copy.deepcopy(children[end])
                 _set_paragraph_text(clone, end_before)
                 selected.append(clone)
@@ -307,6 +330,18 @@ def _expand_each_paragraphs(root: Any, context: Dict[str, Any]) -> None:
 
             start_para = children[i]
             end_para = children[end]
+
+            # Penutup blok lain (mis. `{{/if}}`) bisa berada di paragraf yang
+            # sama dengan `{{/each}}`. Sertakan paragraf itu ke body agar blok
+            # bersarang dapat menemukan penutupnya saat diproses.
+            if before_end.strip() and re.search(
+                r"\{\{\s*/(?:if|each|with)\b", before_end
+            ):
+                closing = copy.deepcopy(end_para)
+                _set_paragraph_text(closing, before_end)
+                body_nodes.append(closing)
+                before_end = ""
+
             insert_at = parent.index(start_para)
             for node in children[i : end + 1]:
                 parent.remove(node)
