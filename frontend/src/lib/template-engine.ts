@@ -609,30 +609,30 @@ function findIdentity(
   needle: Record<string, unknown>,
   item: Record<string, unknown>
 ): boolean {
-  const pairs: [string, string][] = [
-    ["party_id", "party_id"],
-    ["party_id", "pihak_id"],
-    ["pihak_id", "pihak_id"],
-    ["pihak_id", "party_id"],
-    ["nik", "nik"],
-    ["ektp_id", "ektp_id"],
-    ["id", "id"],
-  ];
-  for (const [needleKey, itemKey] of pairs) {
-    const needleValue = needle[needleKey];
-    if (needleValue === null || needleValue === undefined || needleValue === "") {
-      continue;
+  const firstValue = (obj: Record<string, unknown>, keys: string[]) => {
+    for (const key of keys) {
+      const value = obj[key];
+      if (value !== null && value !== undefined && value !== "") return value;
     }
-    const itemValue = item[itemKey];
-    if (itemValue === null || itemValue === undefined || itemValue === "") {
-      continue;
-    }
-    if (calcMatchValue(needleValue, itemValue)) return true;
+    return undefined;
+  };
+
+  const needleId = firstValue(needle, ["id", "ektp_id"]);
+  const itemId = firstValue(item, ["id", "ektp_id"]);
+  if (needleId !== undefined && itemId !== undefined) {
+    return calcMatchValue(needleId, itemId);
+  }
+
+  const needleParty = firstValue(needle, ["party_id", "pihak_id"]);
+  const itemParty = firstValue(item, ["party_id", "pihak_id"]);
+  if (needleParty !== undefined && itemParty !== undefined) {
+    return calcMatchValue(needleParty, itemParty);
   }
   return false;
 }
 
-function findObject(first: unknown, second: unknown, third?: unknown): unknown {  if (Array.isArray(first) && typeof second === "string" && third !== undefined && third !== "") {
+function findObject(first: unknown, second: unknown, third?: unknown): unknown {
+  if (Array.isArray(first) && typeof second === "string" && third !== undefined && third !== "") {
     return first
       .filter(isRecord)
       .find((item) => calcMatchValue(third, item[second]));
@@ -668,12 +668,14 @@ function findObject(first: unknown, second: unknown, third?: unknown): unknown {
   }
 
   if (needle === null || needle === undefined || needle === "") return undefined;
-  for (const key of ["party_id", "pihak_id", "id", "ektp_id", "nik", "nama", "name", "email"]) {
+  for (const key of ["id", "ektp_id", "party_id", "pihak_id", "nama", "name", "email"]) {
     const match = items.find((item) => calcMatchValue(needle, item[key]));
     if (match) return match;
   }
   return items.find((item) =>
-    Object.values(item).some((value) => calcMatchValue(needle, value))
+    Object.entries(item).some(
+      ([key, value]) => key !== "nik" && calcMatchValue(needle, value)
+    )
   );
 }
 

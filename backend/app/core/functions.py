@@ -642,25 +642,27 @@ def _match_value(a: Any, b: Any) -> bool:
 
 
 def _find_identity(needle: Dict[str, Any], item: Dict[str, Any]) -> bool:
-    """Cocokkan object berdasarkan kunci identitas yang umum dipakai."""
-    pairs = (
-        ("party_id", "party_id"),
-        ("party_id", "pihak_id"),
-        ("pihak_id", "pihak_id"),
-        ("pihak_id", "party_id"),
-        ("nik", "nik"),
-        ("ektp_id", "ektp_id"),
-        ("id", "id"),
-    )
-    for needle_key, item_key in pairs:
-        needle_value = needle.get(needle_key)
-        if needle_value in (None, ""):
-            continue
-        item_value = item.get(item_key)
-        if item_value in (None, ""):
-            continue
-        if _match_value(needle_value, item_value):
-            return True
+    """Cocokkan object berdasarkan id/e-KTP, bukan NIK.
+
+    NIK bisa sama untuk orang berbeda di baris pihak/role berbeda, sehingga
+    identitas harus memakai id atau ektp_id.
+    """
+    def first_value(obj: Dict[str, Any], keys: tuple[str, ...]) -> Any:
+        for key in keys:
+            value = obj.get(key)
+            if value not in (None, ""):
+                return value
+        return None
+
+    needle_id = first_value(needle, ("id", "ektp_id"))
+    item_id = first_value(item, ("id", "ektp_id"))
+    if needle_id is not None and item_id is not None:
+        return _match_value(needle_id, item_id)
+
+    needle_party = first_value(needle, ("party_id", "pihak_id"))
+    item_party = first_value(item, ("party_id", "pihak_id"))
+    if needle_party is not None and item_party is not None:
+        return _match_value(needle_party, item_party)
     return False
 
 
@@ -712,12 +714,15 @@ def _find(first: Any, second: Any, third: Any = "") -> Any:
 
     if needle is None or needle == "":
         return None
-    for key in ("party_id", "pihak_id", "id", "ektp_id", "nik", "nama", "name", "email"):
+    for key in ("id", "ektp_id", "party_id", "pihak_id", "nama", "name", "email"):
         for item in items:
             if _match_value(needle, item.get(key)):
                 return item
     for item in items:
-        if any(_match_value(needle, value) for value in item.values()):
+        if any(
+            key != "nik" and _match_value(needle, value)
+            for key, value in item.items()
+        ):
             return item
     return None
 

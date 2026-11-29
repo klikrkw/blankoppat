@@ -553,27 +553,26 @@ def _split_paragraph_newlines(paragraph: Any) -> bool:
         else:
             segments[-1].append((char, rpr))
 
-    # Buang segmen kosong agar tidak muncul baris kosong setelah Enter.
-    meaningful = [
-        segment
-        for segment in segments
-        if any(char.strip() for char, _ in segment)
-    ]
+    # Satu newline hanya memindahkan baris berikutnya, jadi segmen kosong
+    # terakhir tidak dihitung sebagai baris kosong. Newline tambahan
+    # (mis. {{{\n}}{{{\n}}}}) tetap dipertahankan sebagai paragraf kosong.
+    if segments and not any(char.strip() for char, _ in segments[-1]):
+        segments.pop()
 
     parent = paragraph.getparent()
     insert_at = list(parent).index(paragraph)
 
-    if not meaningful:
-        # Paragraf hanya berisi line break → hapus agar tidak meninggalkan baris kosong.
+    if not segments:
+        # Paragraf hanya berisi satu line break → tidak perlu baris kosong.
         parent.remove(paragraph)
         return True
 
     for run in paragraph.findall(f"{{{W_NS}}}r"):
         paragraph.remove(run)
-    _write_atoms(paragraph, meaningful[0])
+    _write_atoms(paragraph, segments[0])
     insert_at += 1
 
-    for segment in meaningful[1:]:
+    for segment in segments[1:]:
         clone = etree.Element(TAG_P)
         ppr = paragraph.find(f"{{{W_NS}}}pPr")
         if ppr is not None:

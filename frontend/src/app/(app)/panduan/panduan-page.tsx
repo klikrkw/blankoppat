@@ -627,7 +627,7 @@ export default function PanduanPage() {
                   <li><code>{"{{#if custom.field contains 'Opsi'}}"}</code> — cek multi select</li>
                   <li><code>{"{{else if kondisi}}"}</code> — kondisi bercabang</li>
                   <li><code>and</code>, <code>or</code>, <code>not</code>, kurung — logika kondisi</li>
-                  <li><code>{"{{\\n}}"}</code> dan <code>{"{{\\t}}"}</code> — Enter/tab pada teks template</li>
+                  <li><code>{"{{\\n}}"}</code> dan <code>{"{{\\t}}"}</code> — Enter/tab pada teks template. Tulis berulang (<code>{"{{\\n}}{{\\n}}"}</code>) untuk baris kosong</li>
                   <li><code>{"{{uraian('Nama Uraian')}}"}</code> — ambil master uraian</li>
                 </ul>
               </div>
@@ -983,13 +983,14 @@ Pihak {{terbilang_pihak(@number)}}: {{p.nama}}
               </pre>
               <div className="space-y-1.5 text-[11.5px] text-muted-foreground">
                 <p>
-                  Pencocokan memakai{" "}
-                  <code className="font-mono">party_id</code> /{" "}
-                  <code className="font-mono">pihak_id</code>,{" "}
-                  <code className="font-mono">nik</code>,{" "}
+                  Pencocokan identitas memakai{" "}
+                  <code className="font-mono">id</code> /{" "}
                   <code className="font-mono">ektp_id</code>, lalu{" "}
-                  <code className="font-mono">id</code>. Jika tidak ada yang cocok,
-                  seluruh field object dibandingkan.
+                  <code className="font-mono">party_id</code> /{" "}
+                  <code className="font-mono">pihak_id</code>. NIK tidak dipakai
+                  sebagai identitas agar NIK yang sama pada pihak/role berbeda tetap
+                  dianggap orang berbeda. NIK tetap bisa dicari eksplisit lewat{" "}
+                  <code className="font-mono">find(array, &apos;nik&apos;, nilai)</code>.
                 </p>
                 <p>
                   Urutan <code className="font-mono">find(object, array)</code> atau{" "}
