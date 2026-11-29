@@ -26,6 +26,22 @@ export function formatJenisSertipikat(value?: string | null): string {
   return value === "analog" || value === "manual" ? "Analog" : "Elektronik";
 }
 
+/** Lokasi e-KTP ringkas untuk tooltip: desa/kelurahan dan kecamatan. */
+export function formatEktpAddress(e: {
+  wilayah?: {
+    tipe_desa?: string;
+    desa?: string;
+    kecamatan?: string;
+    kabupaten?: string;
+  } | null;
+}): string {
+  const w = e.wilayah;
+  const parts: string[] = [];
+  if (w?.desa) parts.push(`${w.tipe_desa || "Desa"} ${w.desa}`);
+  if (w?.kecamatan) parts.push(`Kec. ${w.kecamatan}`);
+  return parts.join(", ") || "-";
+}
+
 export function timeAgo(value: string): string {
   const diff = Date.now() - new Date(value).getTime();
   const mins = Math.floor(diff / 60000);

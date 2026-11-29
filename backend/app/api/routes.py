@@ -2574,7 +2574,7 @@ def _serialize_transaksi_detail(tx: Transaksi, session: Session) -> Dict[str, An
                 "pihak_role_id": p.pihak_role_id,
                 "parent_id": p.parent_id,
                 "urutan": p.urutan,
-                "ektp": [serialize_ektp(e) for e in ektp_rows if e is not None],
+                "ektp": [serialize_ektp(e, session) for e in ektp_rows if e is not None],
             }
         )
     surat_ids = [
@@ -2790,7 +2790,7 @@ def _serialize_pejabat_row(row: Pejabat, session: Session) -> Dict[str, Any]:
             else None
         ),
         "role_name": row.role_name,
-        "ektp": serialize_ektp(ektp_row) if ektp_row else None,
+        "ektp": serialize_ektp(ektp_row, session) if ektp_row else None,
     }
 
 

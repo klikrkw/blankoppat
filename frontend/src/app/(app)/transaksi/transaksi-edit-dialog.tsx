@@ -4,11 +4,17 @@ import { useEffect, useState } from "react";
 import { Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { formatNumber } from "@/lib/format";
+import { formatEktpAddress, formatNumber } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -597,26 +603,51 @@ export function TransaksiEditDialog({
                 </div>
 
                 {p.ektp.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {p.ektp.map((e) => (
-                      <Badge key={e.id} variant="secondary" className="gap-1.5">
-                        {e.nama}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPihak((list) =>
-                              list.map((x) =>
-                                x.id === p.id ? { ...x, ektp: x.ektp.filter((y) => y.id !== e.id) } : x
-                              )
-                            )
-                          }
-                          className="text-muted-foreground hover:text-destructive"
-                        >
-                          <Trash2 className="size-3" />
-                        </button>
-                      </Badge>
-                    ))}
-                  </div>
+                  <TooltipProvider delayDuration={150}>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {p.ektp.map((e) => (
+                        <Tooltip key={e.id}>
+                          <TooltipTrigger asChild>
+                            <Badge
+                              variant="secondary"
+                              className="cursor-help gap-1.5"
+                            >
+                              {e.nama}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPihak((list) =>
+                                    list.map((x) =>
+                                      x.id === p.id
+                                        ? {
+                                            ...x,
+                                            ektp: x.ektp.filter((y) => y.id !== e.id),
+                                          }
+                                        : x
+                                    )
+                                  )
+                                }
+                                className="text-muted-foreground hover:text-destructive"
+                                aria-label={`Hapus ${e.nama}`}
+                              >
+                                <Trash2 className="size-3" />
+                              </button>
+                            </Badge>
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="max-w-[280px]">
+                            <div className="grid gap-0.5 text-left text-[11.5px] leading-relaxed">
+                              <p className="text-[12px] font-semibold">{e.nama}</p>
+                              <p>
+                                <span className="opacity-70">NIK</span>{" "}
+                                <span className="font-mono">{e.nik || "-"}</span>
+                              </p>
+                              <p className="opacity-90">{formatEktpAddress(e)}</p>
+                            </div>
+                          </TooltipContent>
+                        </Tooltip>
+                      ))}
+                    </div>
+                  </TooltipProvider>
                 )}
                 {ektpForPihak === p.id && (
                   <div className="mt-2 rounded-md border bg-muted/40 p-2">
