@@ -54,7 +54,13 @@ const obyekSchema = z.object({
   luas_tanah: z.number().min(0, "Luas tanah tidak valid"),
   luas_bangunan: z.number().nullable(),
   atas_nama: z.string().min(1, "Atas nama wajib diisi"),
-  penggunaan: z.enum(["pertanian", "non-pertanian"]),
+  penggunaan: z.enum([
+    "pertanian",
+    "non-pertanian",
+    "perumahan",
+    "pekarangan",
+    "pemukiman",
+  ]),
   no_surat_ukur: z.string(),
   tanggal_surat_ukur: z.string(),
   nib: z.string(),
@@ -361,6 +367,9 @@ export function ObyekFormDialog({
                   <SelectContent>
                     <SelectItem value="pertanian">Pertanian</SelectItem>
                     <SelectItem value="non-pertanian">Non Pertanian</SelectItem>
+                    <SelectItem value="perumahan">Perumahan</SelectItem>
+                    <SelectItem value="pekarangan">Pekarangan</SelectItem>
+                    <SelectItem value="pemukiman">Pemukiman</SelectItem>
                   </SelectContent>
                 </Select>
               )}

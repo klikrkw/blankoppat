@@ -42,6 +42,19 @@ export function formatEktpAddress(e: {
   return parts.join(", ") || "-";
 }
 
+/** Label penggunaan tanah untuk ditampilkan. */
+export function formatPenggunaan(value?: string | null): string {
+  if (!value) return "-";
+  const labels: Record<string, string> = {
+    pertanian: "Pertanian",
+    "non-pertanian": "Non Pertanian",
+    perumahan: "Perumahan",
+    pekarangan: "Pekarangan",
+    pemukiman: "Pemukiman",
+  };
+  return labels[value.toLowerCase()] ?? value;
+}
+
 export function timeAgo(value: string): string {
   const diff = Date.now() - new Date(value).getTime();
   const mins = Math.floor(diff / 60000);

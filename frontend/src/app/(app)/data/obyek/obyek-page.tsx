@@ -8,7 +8,12 @@ import { PageHeader } from "@/components/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DataGrid, type Column } from "@/components/data-grid";
-import { formatDateID, formatJenisSertipikat, formatNumber } from "@/lib/format";
+import {
+  formatDateID,
+  formatJenisSertipikat,
+  formatNumber,
+  formatPenggunaan,
+} from "@/lib/format";
 import {
   Dialog,
   DialogContent,
@@ -227,7 +232,7 @@ export default function ObyekPage() {
                 ["Luas Tanah", `${formatNumber(detail.luas_tanah)} m²`],
                 ["Luas Bangunan", detail.luas_bangunan ? `${formatNumber(detail.luas_bangunan)} m²` : "-"],
                 ["Atas Nama", detail.atas_nama],
-                ["Penggunaan", detail.penggunaan],
+                ["Penggunaan", formatPenggunaan(detail.penggunaan)],
                 ["No. Surat Ukur", `${detail.no_surat_ukur} (${formatDateID(detail.tanggal_surat_ukur)})`],
                 ["NIB", detail.nib],
                 ["NOP", detail.nop || "-"],

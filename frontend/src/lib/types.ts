@@ -76,7 +76,12 @@ export interface Obyek {
   luas_tanah: number;
   luas_bangunan: number | null;
   atas_nama: string;
-  penggunaan: "pertanian" | "non-pertanian";
+  penggunaan:
+    | "pertanian"
+    | "non-pertanian"
+    | "perumahan"
+    | "pekarangan"
+    | "pemukiman";
   no_surat_ukur: string;
   tanggal_surat_ukur: string;
   nib: string;
