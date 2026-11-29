@@ -934,7 +934,8 @@ Pihak {{terbilang_pihak(@number)}}: {{p.nama}}
               <CardTitle className="text-[14.5px]">Perhitungan — eval()</CardTitle>
               <p className="text-[12px] text-muted-foreground">
                 Menghitung ekspresi aritmetika yang memakai variabel template.
-                Ekspresi boleh dikutip atau langsung.
+                Ekspresi boleh dikutip atau langsung, dan boleh memanggil
+                function template di dalamnya.
               </p>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -943,7 +944,10 @@ Pihak {{terbilang_pihak(@number)}}: {{p.nama}}
 {{eval(custom.harga_transaksi * 0.05)}}
 {{eval('(obyek.luas_tanah * 10000) + custom.biaya')}}
 {{eval('@number * 10000')}}
-{{eval('round(custom.harga_transaksi / 3, 2)')}}`}
+{{eval('round(custom.harga_transaksi / 3, 2)')}}
+{{eval(format_date(transaksi.tanggal_transaksi, "YYYY") + 1)}}
+{{eval("Rp" + format_number(obyek.luas_tanah))}}
+{{eval(find(peran.PELEPAS[0], peran.PELEPAS).nama)}}`}
               </pre>
               <div className="grid gap-1.5 text-[11.5px] text-muted-foreground sm:grid-cols-2">
                 <p>
@@ -953,7 +957,17 @@ Pihak {{terbilang_pihak(@number)}}: {{p.nama}}
                   Fungsi: <code className="font-mono">min</code>,{" "}
                   <code className="font-mono">max</code>,{" "}
                   <code className="font-mono">abs</code>,{" "}
-                  <code className="font-mono">round</code>.
+                  <code className="font-mono">round</code>, serta semua function
+                  template seperti <code className="font-mono">format_date</code>,{" "}
+                  <code className="font-mono">format_number</code>,{" "}
+                  <code className="font-mono">count</code>,{" "}
+                  <code className="font-mono">find</code>.
+                </p>
+                <p>
+                  Teks: kutip dengan <code className="font-mono">&quot;...&quot;</code>{" "}
+                  dan <code className="font-mono">&apos;...&apos;</code>.{" "}
+                  <code className="font-mono">+</code> menjumlahkan bila keduanya
+                  angka, selain itu menggabung teks.
                 </p>
                 <p>
                   Variabel: <code className="font-mono">custom.harga</code>,{" "}

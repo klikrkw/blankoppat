@@ -559,14 +559,31 @@ def _calc_path(node: ast.AST) -> str:
     raise ValueError("path tidak didukung")
 
 
+def _calc_contains_call(node: ast.AST) -> bool:
+    """True jika node memuat pemanggilan function (mis. `find(...).nama`)."""
+    if isinstance(node, ast.Call):
+        return True
+    return any(_calc_contains_call(child) for child in ast.iter_child_nodes(node))
+
+
 def _calc_node(node: ast.AST, context: Dict[str, Any]) -> Any:
     if isinstance(node, ast.Expression):
         return _calc_node(node.body, context)
     if isinstance(node, ast.Constant):
-        if isinstance(node.value, bool) or not isinstance(node.value, (int, float)):
+        if isinstance(node.value, bool) or not isinstance(
+            node.value, (int, float, str)
+        ):
             raise ValueError("konstanta tidak didukung")
         return node.value
     if isinstance(node, (ast.Name, ast.Attribute, ast.Subscript)):
+        if _calc_contains_call(node):
+            # Akses field dari hasil function: `find(...).nama`, `pejabat(...).nik`.
+            if isinstance(node, ast.Attribute):
+                return resolve_path(_calc_node(node.value, context), node.attr)
+            sl = node.slice
+            if isinstance(sl, ast.Constant) and isinstance(sl.value, (int, str)):
+                return resolve_path(_calc_node(node.value, context), str(sl.value))
+            raise ValueError("subscript tidak didukung")
         path = _calc_path(node)
         if path.startswith("__at_"):
             path = "@" + path[len("__at_") :]
@@ -574,11 +591,15 @@ def _calc_node(node: ast.AST, context: Dict[str, Any]) -> Any:
             path = "$" + path[len("__arg_") :]
         return resolve_path(context, path)
     if isinstance(node, ast.BinOp) and type(node.op) in _CALC_BINOPS:
-        left = _calc_number(_calc_node(node.left, context))
-        right = _calc_number(_calc_node(node.right, context))
-        if isinstance(node.op, ast.Pow) and abs(right) > 1000:
+        left = _calc_node(node.left, context)
+        right = _calc_node(node.right, context)
+        if isinstance(node.op, ast.Add):
+            return _calc_add(left, right)
+        left_num = _calc_number(left)
+        right_num = _calc_number(right)
+        if isinstance(node.op, ast.Pow) and abs(right_num) > 1000:
             raise ValueError("eksponen terlalu besar")
-        return _CALC_BINOPS[type(node.op)](left, right)
+        return _CALC_BINOPS[type(node.op)](left_num, right_num)
     if isinstance(node, ast.UnaryOp):
         value = _calc_number(_calc_node(node.operand, context))
         if isinstance(node.op, ast.USub):
@@ -588,32 +609,107 @@ def _calc_node(node: ast.AST, context: Dict[str, Any]) -> Any:
         raise ValueError("operator tidak didukung")
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords:
         name = node.func.id
-        args = [_calc_number(_calc_node(arg, context)) for arg in node.args]
-        if name == "min":
-            return min(args)
-        if name == "max":
-            return max(args)
-        if name == "abs":
-            if len(args) != 1:
-                raise ValueError("abs butuh 1 argumen")
-            return abs(args[0])
-        if name == "round":
-            if len(args) == 1:
-                return round(args[0])
-            if len(args) == 2:
-                return round(args[0], int(args[1]))
-        raise ValueError("fungsi tidak didukung")
+        args = [_calc_node(arg, context) for arg in node.args]
+        return _call_calc_function(name, args, context)
     raise ValueError("ekspresi tidak didukung")
+
+
+def _calc_add(left: Any, right: Any) -> Any:
+    """Penjumlahan `+` pada eval: angka bila memungkinkan, selain itu teks."""
+    if isinstance(left, str) or isinstance(right, str):
+        try:
+            return _calc_number(left) + _calc_number(right)
+        except ValueError:
+            return f"{'' if left is None else left}{'' if right is None else right}"
+    return _calc_number(left) + _calc_number(right)
+
+
+def _call_calc_function(name: str, args: List[Any], context: Dict[str, Any]) -> Any:
+    """Panggil function template dari dalam `eval(...)` dengan argumen nilai."""
+    if name in ("min", "max", "abs", "round"):
+        numbers = [_calc_number(arg) for arg in args]
+        if name == "min":
+            return min(numbers)
+        if name == "max":
+            return max(numbers)
+        if name == "abs":
+            if len(numbers) != 1:
+                raise ValueError("abs butuh 1 argumen")
+            return abs(numbers[0])
+        if len(numbers) == 1:
+            return round(numbers[0])
+        if len(numbers) == 2:
+            return round(numbers[0], int(numbers[1]))
+        raise ValueError("round butuh 1 atau 2 argumen")
+
+    if name == "eval":
+        return _eval_calculation(args[0] if args else "", context)
+    if name == "find":
+        return _find(*args[:3])
+    if name == "section_contains":
+        return _section_contains(context, args)
+    if name == "gelar_panjang":
+        return _expand_gelar(
+            str(args[0]) if args else "", context.get("gelar") or {}
+        )
+    if name == "pejabat":
+        return _find_pejabat(
+            context, args[0] if args else "", args[1] if len(args) > 1 else ""
+        )
+    if name == "pejabat_list":
+        return _find_pejabat_list(context, args[0] if args else "")
+    if name in ("uraian", "uraian_singkat"):
+        return _render_uraian(
+            context, args, "isi" if name == "uraian" else "singkat"
+        )
+    if name == "staff":
+        key = str(args[0]).strip() if args else ""
+        data = context.get("staff") or {}
+        if not isinstance(data, dict) or not key:
+            return ""
+        entry = data.get(key)
+        if entry is None:
+            slug = re.sub(r"[^a-z0-9]+", "_", key.lower()).strip("_")
+            entry = data.get(slug)
+        if entry is None:
+            return ""
+        if len(args) > 1 and str(args[1]).strip():
+            return resolve_path(entry, str(args[1]).strip())
+        return entry
+
+    fn_entry = CUSTOM_FUNCTIONS.get(name) or FUNCTIONS.get(name)
+    if not fn_entry:
+        raise ValueError(f"fungsi {name} tidak didukung")
+    fn = fn_entry[0] if isinstance(fn_entry, tuple) else fn_entry
+    return fn(*args)
+
+
+def _strip_calc_quotes(text: str) -> str:
+    """Lepas kutip luar `eval('ekspresi')` hanya untuk satu literal utuh.
+
+    Ekspresi seperti `"Rp" + format_number(x)` juga diawali & diakhiri kutip,
+    tetapi bukan satu literal, sehingga tidak boleh dilepas.
+    """
+    if len(text) < 2 or text[0] not in _CALC_QUOTES:
+        return text
+    closer = _CALC_QUOTES[text[0]]
+    if text[-1] != closer:
+        return text
+    inner = text[1:-1]
+    if closer in inner:
+        return text
+    return inner.strip()
 
 
 def _eval_calculation(expr: Any, context: Dict[str, Any]) -> Any:
     """Evaluasi ekspresi aritmetika aman dengan variabel template.
 
-    Contoh: `eval('custom.harga_transaksi * 0.05')`, `eval('@number + 1')`.
+    Contoh: `eval('custom.harga_transaksi * 0.05')`, `eval('@number + 1')`,
+    serta pemanggilan function di dalamnya, mis.
+    `eval(format_date(transaksi.tanggal_transaksi, "YYYY") + 1)`.
     """
     text = str(expr if expr is not None else "").strip()
-    if len(text) >= 2 and text[0] in _CALC_QUOTES and text[-1] == _CALC_QUOTES[text[0]]:
-        text = text[1:-1].strip()
+    text = _strip_calc_quotes(text)
     if not text:
         return "-"
     # @number/$1 bukan identifier Python yang valid; ganti sementara.
@@ -621,7 +717,12 @@ def _eval_calculation(expr: Any, context: Dict[str, Any]) -> Any:
     text = re.sub(r"\$(\d+)", r"__arg_\1", text)
     try:
         tree = ast.parse(text, mode="eval")
-        value = _calc_number(_calc_node(tree, context))
+        value = _calc_node(tree, context)
+        try:
+            value = _calc_number(value)
+        except ValueError:
+            # Hasil function boleh berupa teks (mis. format_number, concat).
+            pass
     except Exception:  # noqa: BLE001
         return "-"
     if isinstance(value, float):

@@ -330,7 +330,17 @@ function lookupSection(
 }
 
 type CalcToken = {
-  type: "num" | "id" | "op" | "lparen" | "rparen" | "comma";
+  type:
+    | "num"
+    | "str"
+    | "id"
+    | "op"
+    | "lparen"
+    | "rparen"
+    | "comma"
+    | "dot"
+    | "lbracket"
+    | "rbracket";
   value: string;
 };
 
@@ -349,6 +359,33 @@ function tokenizeCalc(expr: string): CalcToken[] {
         value: ch,
       });
       i++;
+      continue;
+    }
+    if (ch === "." || ch === "[" || ch === "]") {
+      tokens.push({
+        type: ch === "." ? "dot" : ch === "[" ? "lbracket" : "rbracket",
+        value: ch,
+      });
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "\u201c" || ch === "\u2018") {
+      const closer =
+        ch === "\u201c" ? "\u201d" : ch === "\u2018" ? "\u2019" : ch;
+      let j = i + 1;
+      let text = "";
+      while (j < expr.length && expr[j] !== closer) {
+        if (expr[j] === "\\" && j + 1 < expr.length) {
+          text += expr[j + 1];
+          j += 2;
+          continue;
+        }
+        text += expr[j];
+        j++;
+      }
+      if (j >= expr.length) throw new Error("kutip tidak lengkap");
+      tokens.push({ type: "str", value: text });
+      i = j + 1;
       continue;
     }
     if ("+-*/%".includes(ch)) {
@@ -399,25 +436,112 @@ function calcToNumber(value: unknown): number {
   throw new Error("bukan angka");
 }
 
-function evaluateCalc(expr: string, ctx: Record<string, unknown>): number {
+function evaluateCalc(expr: string, ctx: Record<string, unknown>): unknown {
   const tokens = tokenizeCalc(expr);
   let pos = 0;
   const peek = () => tokens[pos];
   const take = () => tokens[pos++];
 
-  function primary(): number {
+  // Akses field dari hasil function: `find(...).nama`, `pejabat(...).nik`.
+  function calcField(value: unknown, name: string): unknown {
+    if (isRecord(value)) {
+      if (name in value) return value[name];
+      const key = Object.keys(value).find(
+        (k) => k.toLowerCase() === name.toLowerCase()
+      );
+      return key ? value[key] : undefined;
+    }
+    if (Array.isArray(value)) {
+      const byRole = value.filter(
+        (item) =>
+          isRecord(item) &&
+          String(item.role ?? "").toUpperCase() === name.toUpperCase()
+      );
+      if (byRole.length) return byRole;
+      const values = value
+        .filter(isRecord)
+        .map((item) => item[name])
+        .filter((v) => v !== undefined && v !== null && v !== "");
+      return values.length ? values : undefined;
+    }
+    return undefined;
+  }
+
+  function callFunction(name: string, args: unknown[]): unknown {
+    if (name === "min" || name === "max" || name === "abs" || name === "round") {
+      const numbers = args.map((v) => calcToNumber(v));
+      if (name === "min") return Math.min(...numbers);
+      if (name === "max") return Math.max(...numbers);
+      if (name === "abs") {
+        if (numbers.length !== 1) throw new Error("abs butuh 1 argumen");
+        return Math.abs(numbers[0]);
+      }
+      if (numbers.length === 1) return Math.round(numbers[0]);
+      if (numbers.length === 2) {
+        const factor = Math.pow(10, Math.trunc(numbers[1]));
+        return Math.round(numbers[0] * factor) / factor;
+      }
+      throw new Error("round butuh 1 atau 2 argumen");
+    }
+    if (name === "eval") return evalCalculation(String(args[0] ?? ""), ctx);
+    if (name === "find") return findObject(args[0], args[1], args[2]);
+    if (name === "section_contains") return sectionExists(ctx, args[0], args[1]);
+    if (name === "gelar_panjang") return expandGelar(args[0], ctx.gelar);
+    if (name === "section" || name === "section_short")
+      return lookupSection(ctx, args[0], args[1], name === "section_short");
+    if (name === "pejabat") return findPejabat(ctx, args[0], args[1]);
+    if (name === "pejabat_list") return pejabatByRoleList(ctx, args[0]);
+    const fn = (FUNCTIONS as Record<string, (...a: unknown[]) => unknown>)[name];
+    if (!fn) throw new Error("fungsi tidak didukung");
+    return fn(...args);
+  }
+
+  function postfix(start: unknown): unknown {
+    let value = start;
+    for (;;) {
+      if (peek()?.type === "dot") {
+        take();
+        const nameToken = take();
+        if (!nameToken || nameToken.type !== "id") {
+          throw new Error("akses field tidak valid");
+        }
+        value = calcField(value, nameToken.value);
+        continue;
+      }
+      if (peek()?.type === "lbracket") {
+        take();
+        const key = expression();
+        if (take()?.type !== "rbracket") {
+          throw new Error("kurung siku tidak lengkap");
+        }
+        if (Array.isArray(value) && typeof key === "number") {
+          value = value[Math.trunc(key)];
+        } else if (isRecord(value)) {
+          value = (value as Record<string, unknown>)[String(key)];
+        } else {
+          value = undefined;
+        }
+        continue;
+      }
+      break;
+    }
+    return value;
+  }
+
+  function primary(): unknown {
     const token = take();
     if (!token) throw new Error("ekspresi kosong");
     if (token.type === "num") return Number(token.value);
+    if (token.type === "str") return token.value;
     if (token.type === "lparen") {
       const value = expression();
       if (take()?.type !== "rparen") throw new Error("kurung tidak lengkap");
-      return value;
+      return postfix(value);
     }
     if (token.type === "id") {
       if (peek()?.type === "lparen") {
         take();
-        const args: number[] = [];
+        const args: unknown[] = [];
         if (peek()?.type !== "rparen") {
           args.push(expression());
           while (peek()?.type === "comma") {
@@ -426,80 +550,85 @@ function evaluateCalc(expr: string, ctx: Record<string, unknown>): number {
           }
         }
         if (take()?.type !== "rparen") throw new Error("argumen tidak lengkap");
-        switch (token.value) {
-          case "min":
-            return Math.min(...args);
-          case "max":
-            return Math.max(...args);
-          case "abs":
-            if (args.length !== 1) throw new Error("abs butuh 1 argumen");
-            return Math.abs(args[0]);
-          case "round": {
-            if (args.length === 1) return Math.round(args[0]);
-            if (args.length === 2) {
-              const factor = Math.pow(10, Math.trunc(args[1]));
-              return Math.round(args[0] * factor) / factor;
-            }
-            throw new Error("round butuh 1 atau 2 argumen");
-          }
-          default:
-            throw new Error("fungsi tidak didukung");
-        }
+        return postfix(callFunction(token.value, args));
       }
-      return calcToNumber(resolvePath(ctx, token.value));
+      return postfix(resolvePath(ctx, token.value));
     }
     throw new Error("token tidak didukung");
   }
 
-  function power(): number {
+  function power(): unknown {
     const base = primary();
     if (peek()?.type === "op" && peek()?.value === "**") {
       take();
-      const exponent = unary();
+      const exponent = calcToNumber(unary());
       if (Math.abs(exponent) > 1000) throw new Error("eksponen terlalu besar");
-      return Math.pow(base, exponent);
+      return Math.pow(calcToNumber(base), exponent);
     }
     return base;
   }
 
-  function unary(): number {
+  function unary(): unknown {
     const token = peek();
     if (token?.type === "op" && (token.value === "+" || token.value === "-")) {
       take();
-      const value = unary();
+      const value = calcToNumber(unary());
       return token.value === "-" ? -value : value;
     }
     return power();
   }
 
-  function term(): number {
+  function term(): unknown {
     let value = unary();
     while (peek()?.type === "op" && ["*", "/", "%"].includes(peek()!.value)) {
       const op = take()!.value;
-      const right = unary();
-      if (op === "*") value *= right;
-      else if (op === "/") value /= right;
-      else value %= right;
+      const right = calcToNumber(unary());
+      const left = calcToNumber(value);
+      if (op === "*") value = left * right;
+      else if (op === "/") value = left / right;
+      else value = left % right;
     }
     return value;
   }
 
-  function expression(): number {
+  function optionalNumber(value: unknown): number | null {
+    try {
+      return calcToNumber(value);
+    } catch {
+      return null;
+    }
+  }
+
+  function expression(): unknown {
     let value = term();
     while (peek()?.type === "op" && ["+", "-"].includes(peek()!.value)) {
       const op = take()!.value;
       const right = term();
-      value = op === "+" ? value + right : value - right;
+      if (op === "-") {
+        value = calcToNumber(value) - calcToNumber(right);
+        continue;
+      }
+      if (typeof value === "string" || typeof right === "string") {
+        const a = optionalNumber(value);
+        const b = optionalNumber(right);
+        value =
+          a !== null && b !== null ? a + b : `${value ?? ""}${right ?? ""}`;
+        continue;
+      }
+      value = calcToNumber(value) + calcToNumber(right);
     }
     return value;
   }
 
   const result = expression();
   if (pos !== tokens.length) throw new Error("ekspresi tidak lengkap");
-  if (!Number.isFinite(result)) throw new Error("hasil tidak valid");
-  const rounded = Math.round(result);
-  if (Math.abs(result - rounded) < 1e-9) return rounded;
-  return Number(result.toFixed(10));
+  if (typeof result === "number") {
+    if (!Number.isFinite(result)) throw new Error("hasil tidak valid");
+    const rounded = Math.round(result);
+    if (Math.abs(result - rounded) < 1e-9) return rounded;
+    return Number(result.toFixed(10));
+  }
+  return result;
 }
 
 function evalCalculation(raw: string, ctx: Record<string, unknown>): string | number {
@@ -511,11 +640,17 @@ function evalCalculation(raw: string, ctx: Record<string, unknown>): string | nu
     "\u201c": "\u201d",
   };
   if (expr.length >= 2 && quotePairs[expr[0]] === expr[expr.length - 1]) {
-    expr = expr.slice(1, -1).trim();
+    const closer = quotePairs[expr[0]];
+    const inner = expr.slice(1, -1);
+    // Kutip luar hanya dilepas untuk satu literal utuh (eval('a + b')).
+    // Ekspresi seperti "Rp" + x bukan literal tunggal.
+    if (!inner.includes(closer)) expr = inner.trim();
   }
   if (!expr) return "-";
   try {
-    return evaluateCalc(expr, ctx);
+    const value = evaluateCalc(expr, ctx);
+    if (value === undefined || value === null) return "-";
+    return typeof value === "number" ? value : String(value);
   } catch {
     return "-";
   }
