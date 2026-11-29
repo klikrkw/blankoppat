@@ -212,6 +212,26 @@ export const api = {
     return (await apiFetch<{ data: { id: number; nama_jenishak: string; singkatan: string }[] }>("/api/v1/jenishak")).data;
   },
 
+  async createJenishak(data: { nama_jenishak: string; singkatan: string }) {
+    return apiFetch<{ id: number; nama_jenishak: string; singkatan: string }>("/api/v1/jenishak", {
+      method: "POST",
+      json: data,
+    });
+  },
+
+  async updateJenishak(id: number, data: { nama_jenishak: string; singkatan: string }) {
+    return apiFetch<{ id: number; nama_jenishak: string; singkatan: string }>(`/api/v1/jenishak/${id}`, {
+      method: "PUT",
+      json: data,
+    });
+  },
+
+  async deleteJenishak(id: number): Promise<void> {
+    return apiFetch(`/api/v1/jenishak/${id}`, {
+      method: "DELETE",
+    });
+  },
+
   async listLetak() {
     await delay(80);
     return (await apiFetch<{ data: { id: number; nama_desa: string; kecamatan_id?: number }[] }>("/api/v1/letak")).data;

@@ -1407,7 +1407,113 @@ def delete_obyek(
 @router.get("/jenishak")
 def list_jenishak(session: Session = Depends(session_dep), user: dict = Depends(get_current_user)):
     rows = session.execute(select(JenisHak).order_by(JenisHak.id)).scalars().all()
-    return {"data": [{"id": r.id, "nama_jenishak": r.nama_jenishak, "singkatan": r.singkatan} for r in rows]}
+    return {"data": [_serialize_jenishak(r) for r in rows]}
+
+
+def _serialize_jenishak(r: JenisHak) -> Dict[str, Any]:
+    return {"id": r.id, "nama_jenishak": r.nama_jenishak, "singkatan": r.singkatan or ""}
+
+
+class JenisHakBody(BaseModel):
+    nama_jenishak: str
+    singkatan: str = ""
+
+
+@router.post("/jenishak")
+def create_jenishak(
+    body: JenisHakBody,
+    session: Session = Depends(session_dep),
+    user: dict = Depends(require_admin),
+):
+    nama = body.nama_jenishak.strip()
+    if not nama:
+        raise HTTPException(status_code=400, detail="Nama jenis hak wajib diisi")
+    duplicate = session.execute(
+        select(JenisHak.id).where(func.lower(JenisHak.nama_jenishak) == nama.lower())
+    ).first()
+    if duplicate:
+        raise HTTPException(status_code=400, detail="Jenis hak sudah ada")
+    row = JenisHak(nama_jenishak=nama, singkatan=body.singkatan.strip())
+    session.add(row)
+    session.flush()
+    add_audit(
+        session,
+        user["id"],
+        "CREATE_JENISHAK",
+        "jenishak",
+        str(row.id),
+        f"Jenis hak {nama} ditambahkan",
+    )
+    session.commit()
+    session.refresh(row)
+    return _serialize_jenishak(row)
+
+
+@router.put("/jenishak/{jenishak_id}")
+def update_jenishak(
+    jenishak_id: int,
+    body: JenisHakBody,
+    session: Session = Depends(session_dep),
+    user: dict = Depends(require_admin),
+):
+    row = session.get(JenisHak, jenishak_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Jenis hak tidak ditemukan")
+    nama = body.nama_jenishak.strip()
+    if not nama:
+        raise HTTPException(status_code=400, detail="Nama jenis hak wajib diisi")
+    duplicate = session.execute(
+        select(JenisHak.id).where(
+            func.lower(JenisHak.nama_jenishak) == nama.lower(),
+            JenisHak.id != jenishak_id,
+        )
+    ).first()
+    if duplicate:
+        raise HTTPException(status_code=400, detail="Jenis hak sudah ada")
+    row.nama_jenishak = nama
+    row.singkatan = body.singkatan.strip()
+    add_audit(
+        session,
+        user["id"],
+        "UPDATE_JENISHAK",
+        "jenishak",
+        str(jenishak_id),
+        f"Jenis hak {nama} diperbarui",
+    )
+    session.commit()
+    session.refresh(row)
+    return _serialize_jenishak(row)
+
+
+@router.delete("/jenishak/{jenishak_id}")
+def delete_jenishak(
+    jenishak_id: int,
+    session: Session = Depends(session_dep),
+    user: dict = Depends(require_admin),
+):
+    row = session.get(JenisHak, jenishak_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Jenis hak tidak ditemukan")
+    used = session.execute(
+        select(func.count()).select_from(Obyek).where(Obyek.jenishak_id == jenishak_id)
+    ).scalar_one()
+    if used:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Jenis hak masih dipakai oleh {used} objek tanah",
+        )
+    nama = row.nama_jenishak
+    session.delete(row)
+    add_audit(
+        session,
+        user["id"],
+        "DELETE_JENISHAK",
+        "jenishak",
+        str(jenishak_id),
+        f"Jenis hak {nama} dihapus",
+    )
+    session.commit()
+    return {"success": True}
 
 
 @router.get("/letak")
