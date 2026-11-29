@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/select";
 import { StatusBadge } from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
+import { ObyekFormDialog } from "@/components/obyek-form-dialog";
 import { transaksiFormSchema, type TransaksiFormValues } from "@/lib/schemas";
 import {
   formatDate,
@@ -114,6 +115,7 @@ export default function DokumenBaruPage() {
   const [obyekSearch, setObyekSearch] = useState("");
   const [obyekId, setObyekId] = useState<number | null>(null);
   const [obyekDetail, setObyekDetail] = useState<Obyek | null>(null);
+  const [obyekDialogOpen, setObyekDialogOpen] = useState(false);
 
   const [pihakList, setPihakList] = useState<PihakDraft[]>([
     { id: "p1", roles: [{ role: "PELEPAS", sebutan: "PELEPAS HAK" }], ektp: [], parent: null },
@@ -920,20 +922,35 @@ export default function DokumenBaruPage() {
       {/* STEP 2 — Objek */}
       {step === 2 && (
         <div>
-          <div className="relative mb-4 max-w-md">
-            <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={obyekSearch}
-              onChange={(e) => setObyekSearch(e.target.value)}
-              placeholder="Cari nomor hak, NIB, persil, atau nama..."
-              className="pl-9"
-            />
+          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative w-full max-w-md">
+              <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={obyekSearch}
+                onChange={(e) => setObyekSearch(e.target.value)}
+                placeholder="Cari nomor hak, NIB, persil, atau nama..."
+                className="pl-9"
+              />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setObyekDialogOpen(true)}
+              className="sm:ml-auto"
+            >
+              <Plus className="size-4" /> Tambah Objek
+            </Button>
           </div>
           {obyekList.length === 0 ? (
             <EmptyState
               icon={FileText}
               title="Objek tidak ditemukan"
-              description="Coba kata kunci lain. Jika masih kosong, isi data objek di database."
+              description="Coba kata kunci lain, atau tambahkan objek tanah baru."
+              action={
+                <Button type="button" onClick={() => setObyekDialogOpen(true)}>
+                  <Plus className="size-4" /> Tambah Objek
+                </Button>
+              }
             />
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
@@ -978,6 +995,23 @@ export default function DokumenBaruPage() {
           )}
         </div>
       )}
+
+      {/* Dialog tambah objek tanah dari langkah Objek Tanah */}
+      <ObyekFormDialog
+        open={obyekDialogOpen}
+        onOpenChange={setObyekDialogOpen}
+        onSaved={(saved) => {
+          setObyekId(saved.id);
+          setSelectedPejabat([]);
+          setPejabatResults([]);
+          api.getObyek(saved.id).then((detail) => {
+            if (!detail) return;
+            setObyekList((list) =>
+              [detail, ...list.filter((x) => x.id !== detail.id)].slice(0, 8)
+            );
+          });
+        }}
+      />
 
       {/* STEP 3 — Pihak */}
       {step === 3 && (
