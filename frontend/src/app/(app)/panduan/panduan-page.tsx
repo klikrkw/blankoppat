@@ -975,7 +975,8 @@ Pihak {{terbilang_pihak(@number)}}: {{p.nama}}
                   <code className="font-mono">@number</code>, dll.
                 </p>
                 <p>
-                  Hasil tidak valid / variabel kosong menghasilkan{" "}
+                  Variabel yang tidak ditemukan menghasilkan teks kosong; hasil
+                  eval yang tidak valid menghasilkan{" "}
                   <code className="font-mono">{'"-"'}</code>.
                 </p>
               </div>

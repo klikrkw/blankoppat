@@ -403,7 +403,7 @@ def render_text(template: str, context: Dict[str, Any]) -> str:
             return "\n"
         value = eval_expr(expr, context)
         if value in (None, ""):
-            return "-"
+            return ""
         if isinstance(value, (list, tuple)):
             return ", ".join(str(item) for item in value)
         return str(value)

@@ -346,19 +346,12 @@ def _expand_each_paragraphs(root: Any, context: Dict[str, Any]) -> None:
             for node in children[i : end + 1]:
                 parent.remove(node)
 
-            def patch_in_place(node: Any, ctx: Dict[str, Any]) -> Any:
-                clone = copy.deepcopy(node)
-                # Patch per paragraf (bukan per node) agar placeholder di dalam
-                # tabel/textbox ikut terisi dengan konteks item.
-                for paragraph in clone.iter(TAG_P):
-                    _expand_same_paragraph_blocks(paragraph, ctx)
-                    _patch_paragraph(_own_t_nodes(paragraph), ctx)
-                return clone
-
-            # Paragraf prefix (teks sebelum {{#each}}) — marker hilang in-place,
-            # format run & tab stop tetap.
+            # Paragraf prefix (teks sebelum {{#each}}) — marker hilang, teks
+            # prefix saja agar placeholder lain tidak ikut dirender di sini.
             if prefix.strip() and not body_inline.strip():
-                parent.insert(insert_at, patch_in_place(start_para, context))
+                clone = copy.deepcopy(start_para)
+                _set_paragraph_text(clone, prefix)
+                parent.insert(insert_at, clone)
                 insert_at += 1
 
             if isinstance(items, list):
@@ -458,9 +451,11 @@ def _expand_each_paragraphs(root: Any, context: Dict[str, Any]) -> None:
                     parent.insert(insert_at, clone)
                     insert_at += 1
 
-            # Paragraf suffix (teks setelah {{/each}}).
+            # Paragraf suffix (teks setelah {{/each}}), hanya teks suffix.
             if suffix.strip():
-                parent.insert(insert_at, patch_in_place(end_para, context))
+                clone = copy.deepcopy(end_para)
+                _set_paragraph_text(clone, suffix)
+                parent.insert(insert_at, clone)
                 insert_at += 1
 
             children = list(parent)
@@ -918,6 +913,29 @@ def _expand_same_paragraph_blocks(paragraph: Any, context: Dict[str, Any]) -> bo
     return changed
 
 
+_ESCAPE_SYMBOL_RE = re.compile(r"\{\{\s*\\[nt]\s*\}\}|\\[nt]")
+
+
+def _decode_paragraph_symbols(paragraph: Any) -> bool:
+    """Terjemahkan `{{\\n}}`/`{{\\t}}` dan `\\n`/`\\t` mentah di satu paragraf.
+
+    Dilakukan pada teks gabungan seluruh run agar placeholder yang terpecah
+    antar-`w:t` tetap dikenali utuh (mis. `{{` dan `\\t}}` di run berbeda).
+    """
+    text = _paragraph_text(paragraph)
+    if "\\" not in text:
+        return False
+    changed = False
+    for match in reversed(list(_ESCAPE_SYMBOL_RE.finditer(text))):
+        token = match.group(0)
+        value = decode_template_symbols(token)
+        if value == token:
+            continue
+        if _replace_text_range(paragraph, match.start(), match.end(), value):
+            changed = True
+    return changed
+
+
 def _patch_paragraph(t_nodes: list, context: Dict[str, Any]) -> bool:
     """Ganti placeholder pada satu paragraf, menjaga elemen inline (tab) & format.
 
@@ -980,11 +998,6 @@ def _patch_xml_text(xml_bytes: bytes, context: Dict[str, Any]) -> bytes:
     """Ganti placeholder pada seluruh `<w:t>` di satu bagian XML DOCX."""
     root = etree.fromstring(xml_bytes)
     original = etree.tostring(root)
-    decoded = False
-    for node in root.iter(TAG_T):
-        if node.text and ("\\n" in node.text or "\\t" in node.text):
-            node.text = decode_template_symbols(node.text)
-            decoded = True
     for _ in range(3):
         before = etree.tostring(root)
         _expand_with_blocks(root, context)
@@ -994,9 +1007,11 @@ def _patch_xml_text(xml_bytes: bytes, context: Dict[str, Any]) -> bytes:
         _expand_if_blocks(root, context)
         if etree.tostring(root) == before:
             break
-    changed = decoded or etree.tostring(root) != original
+    changed = etree.tostring(root) != original
 
     for p in root.iter(TAG_P):
+        if _decode_paragraph_symbols(p):
+            changed = True
         if _expand_same_paragraph_blocks(p, context):
             changed = True
         if _patch_paragraph(_own_t_nodes(p), context):

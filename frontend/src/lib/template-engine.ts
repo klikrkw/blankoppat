@@ -1435,7 +1435,7 @@ function renderBlocks(text: string, ctx: Record<string, unknown>): string {
     if (expr === "\\t") return "\t";
     if (expr === "\\n") return "\n";
     const value = evalExpr(expr, ctx);
-    if (value === undefined || value === null || value === "") return "-";
+    if (value === undefined || value === null || value === "") return "";
     return String(value);
   });
 }
