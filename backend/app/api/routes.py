@@ -455,7 +455,8 @@ class TransaksiUpdate(BaseModel):
     pihak: List[PihakInput] = Field(default_factory=list)
     sections: Optional[List[SectionInput]] = None
     pejabat_ids: Optional[List[int]] = None
-    surat_ids: List[str] = Field(default_factory=list)
+    # None = pertahankan surat yang sudah ada, [] = hapus semua dokumen.
+    surat_ids: Optional[List[str]] = None
     custom_fields: Dict[str, Any] = Field(default_factory=dict)
 
 
@@ -3028,30 +3029,63 @@ def update_transaksi(
 
     # Simpan custom field value
     _persist_custom_values(session, tx.id, body.custom_fields)
-    # Regenerate dokumen bila transaksi sudah punya dokumen, agar nomor/tanggal
-    # di dokumen ikut ter-update sesuai data terbaru.
+
+    # Dokumen lama selalu diganti agar tidak menumpuk (record + file).
+    # `surat_ids` = None berarti pertahankan pilihan lama; [] berarti hapus semua.
     existing_docs = session.execute(
         select(Document.id, Document.generated_file).where(Document.transaction_id == tx.id)
     ).all()
-    existing_ids = [row[0] for row in existing_docs]
     old_files = {row[1] for row in existing_docs if row[1]}
-    if existing_ids:
-        surat_ids = body.surat_ids or [
-            s for s in (session.execute(select(Document.surat_id).where(Document.transaction_id == tx.id)).scalars().all()) if s
-        ]
-        if surat_ids:
-            session.execute(text("DELETE FROM document_snapshots WHERE document_id IN (SELECT id FROM documents WHERE transaction_id = :t)"), {"t": tx.id})
-            session.execute(text("DELETE FROM document_parties WHERE document_id IN (SELECT id FROM documents WHERE transaction_id = :t)"), {"t": tx.id})
-            session.execute(text("DELETE FROM document_objects WHERE document_id IN (SELECT id FROM documents WHERE transaction_id = :t)"), {"t": tx.id})
+    docs_replaced = False
+    if existing_docs:
+        if body.surat_ids is None:
+            surat_ids = [
+                s
+                for s in (
+                    session.execute(
+                        select(Document.surat_id).where(Document.transaction_id == tx.id)
+                    )
+                    .scalars()
+                    .all()
+                )
+                if s
+            ]
+            # Tidak ada info surat sama sekali: dokumen lama dibiarkan.
+            if not surat_ids:
+                surat_ids = None
+        else:
+            surat_ids = body.surat_ids
+
+        if surat_ids is not None:
+            docs_replaced = True
+            session.execute(
+                text("DELETE FROM document_snapshots WHERE document_id IN (SELECT id FROM documents WHERE transaction_id = :t)"),
+                {"t": tx.id},
+            )
+            session.execute(
+                text("DELETE FROM document_parties WHERE document_id IN (SELECT id FROM documents WHERE transaction_id = :t)"),
+                {"t": tx.id},
+            )
+            session.execute(
+                text("DELETE FROM document_objects WHERE document_id IN (SELECT id FROM documents WHERE transaction_id = :t)"),
+                {"t": tx.id},
+            )
+            session.execute(
+                text("DELETE FROM document_custom_values WHERE document_id IN (SELECT id FROM documents WHERE transaction_id = :t)"),
+                {"t": tx.id},
+            )
             session.execute(text("DELETE FROM documents WHERE transaction_id = :t"), {"t": tx.id})
-            _do_generate_documents(session, tx, surat_ids, body.custom_fields, user["id"])
+
+            if surat_ids:
+                _do_generate_documents(session, tx, surat_ids, body.custom_fields, user["id"])
 
     add_audit(session, user["id"], "UPDATE_TRANSACTION", "transaksi", tx.id, f"Transaksi {tx.judul} diperbarui")
     session.commit()
 
     # File dokumen lama dihapus setelah commit agar storage tidak menumpuk.
-    for stored in old_files:
-        _delete_stored_file(stored)
+    if docs_replaced:
+        for stored in old_files:
+            _delete_stored_file(stored)
     return _serialize_transaksi_detail(tx, session)
 
 
@@ -3506,6 +3540,10 @@ def regenerate_document(
         )
         session.execute(
             text("DELETE FROM document_objects WHERE document_id IN (SELECT id FROM documents WHERE transaction_id = :t)"),
+            {"t": tx.id},
+        )
+        session.execute(
+            text("DELETE FROM document_custom_values WHERE document_id IN (SELECT id FROM documents WHERE transaction_id = :t)"),
             {"t": tx.id},
         )
         session.execute(text("DELETE FROM documents WHERE transaction_id = :t"), {"t": tx.id})
