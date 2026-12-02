@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Search, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, GripVertical, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { formatEktpAddress, formatNumber } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import {
   Tooltip,
   TooltipContent,
@@ -33,6 +32,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { cn } from "@/lib/utils";
 import type { CustomField, CustomFieldGroup, EktpRecord, Item, JenisTransaksi, PihakRoleItem, SuratCollectionItem, Transaksi, Uraian, Pejabat } from "@/lib/types";
 
 type EditTarget = Transaksi & { jenistransaksi?: { nama_jenistransaksi: string } };
@@ -86,6 +96,18 @@ export function TransaksiEditDialog({
     obyek_id: null as number | null,
   });
   const [pihak, setPihak] = useState<PihakEdit[]>([]);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [pendingOrder, setPendingOrder] = useState<PihakEdit[] | null>(null);
+  const [draggingEktp, setDraggingEktp] = useState<{
+    partyId: string;
+    ektpId: number;
+  } | null>(null);
+  const [dragOverEktp, setDragOverEktp] = useState<number | null>(null);
+  const [pendingEktpOrder, setPendingEktpOrder] = useState<{
+    partyId: string;
+    items: EktpRecord[];
+  } | null>(null);
   const [collection, setCollection] = useState<SuratCollectionItem[]>([]);
   const [selectedSurat, setSelectedSurat] = useState<string[]>([]);
   const [ektpSearch, setEktpSearch] = useState("");
@@ -350,16 +372,75 @@ export function TransaksiEditDialog({
     }
   };
 
+  const requestReorder = (fromId: string, toId: string) => {
+    setDraggingId(null);
+    setDragOverId(null);
+    if (!fromId || !toId || fromId === toId) return;
+    const fromIndex = pihak.findIndex((x) => x.id === fromId);
+    const toIndex = pihak.findIndex((x) => x.id === toId);
+    if (fromIndex < 0 || toIndex < 0) return;
+    const next = [...pihak];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    setPendingOrder(next);
+  };
+
+  const moveParty = (index: number, delta: number) => {
+    const target = index + delta;
+    if (target < 0 || target >= pihak.length) return;
+    const next = [...pihak];
+    [next[index], next[target]] = [next[target], next[index]];
+    setPendingOrder(next);
+  };
+
+  const requestEktpReorder = (partyId: string, fromId: number, toId: number) => {
+    setDraggingEktp(null);
+    setDragOverEktp(null);
+    if (!fromId || !toId || fromId === toId) return;
+    const party = pihak.find((x) => x.id === partyId);
+    if (!party) return;
+    const fromIndex = party.ektp.findIndex((e) => e.id === fromId);
+    const toIndex = party.ektp.findIndex((e) => e.id === toId);
+    if (fromIndex < 0 || toIndex < 0) return;
+    const items = [...party.ektp];
+    const [moved] = items.splice(fromIndex, 1);
+    items.splice(toIndex, 0, moved);
+    setPendingEktpOrder({ partyId, items });
+  };
+
+  const moveEktp = (partyId: string, index: number, delta: number) => {
+    const party = pihak.find((x) => x.id === partyId);
+    if (!party) return;
+    const target = index + delta;
+    if (target < 0 || target >= party.ektp.length) return;
+    const items = [...party.ektp];
+    [items[index], items[target]] = [items[target], items[index]];
+    setPendingEktpOrder({ partyId, items });
+  };
+
+  const applyEktpOrder = () => {
+    if (!pendingEktpOrder) return;
+    setPihak((list) =>
+      list.map((x) =>
+        x.id === pendingEktpOrder.partyId
+          ? { ...x, ektp: pendingEktpOrder.items }
+          : x
+      )
+    );
+    toast.success("Urutan e-KTP diperbarui");
+    setPendingEktpOrder(null);
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Edit Transaksi</DialogTitle>
           <DialogDescription>Perbarui data transaksi, pihak, dan surat.</DialogDescription>
         </DialogHeader>
-        <div className="py-2">
-          <Tabs defaultValue="data">
-            <TabsList className="mb-3 flex flex-wrap">
+        <div className="flex min-h-0 flex-col py-2">
+          <Tabs defaultValue="data" className="flex min-h-0 flex-1 flex-col">
+            <TabsList className="mb-3 flex shrink-0 flex-wrap">
               <TabsTrigger value="data">Data</TabsTrigger>
               <TabsTrigger value="pihak">Pihak</TabsTrigger>
               <TabsTrigger value="pejabat">Pejabat</TabsTrigger>
@@ -367,6 +448,7 @@ export function TransaksiEditDialog({
               <TabsTrigger value="custom">Custom Field</TabsTrigger>
               <TabsTrigger value="surat">Surat</TabsTrigger>
             </TabsList>
+            <div className="min-h-0 flex-1 overflow-y-auto pr-1">
             <TabsContent value="data" className="mt-0">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -482,10 +564,89 @@ export function TransaksiEditDialog({
             </TabsContent>
             <TabsContent value="pihak" className="mt-0">
           <div className="space-y-2">
-            <p className="text-[12px] font-semibold tracking-wider text-muted-foreground uppercase">Pihak</p>
-            {pihak.map((p) => (
-              <div key={p.id} className="rounded-lg border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[12px] font-semibold tracking-wider text-muted-foreground uppercase">Pihak</p>
+              <p className="text-[10.5px] text-muted-foreground">
+                Geser ikon <GripVertical className="inline size-3 align-text-bottom" /> atau
+                gunakan tombol ▲▼ untuk mengubah urutan.
+              </p>
+            </div>
+            {pihak.map((p, index) => (
+              <div
+                key={p.id}
+                data-party-card
+                onDragOver={(e) => {
+                  if (!draggingId) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                  if (dragOverId !== p.id) setDragOverId(p.id);
+                }}
+                onDragLeave={() =>
+                  setDragOverId((current) => (current === p.id ? null : current))
+                }
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const fromId =
+                    e.dataTransfer.getData("text/plain") || draggingId || "";
+                  requestReorder(fromId, p.id);
+                }}
+                className={cn(
+                  "rounded-lg border p-3 transition-colors",
+                  dragOverId === p.id && draggingId !== p.id
+                    ? "border-primary ring-2 ring-primary/20"
+                    : "",
+                  draggingId === p.id ? "opacity-60" : ""
+                )}
+              >
                 <div className="flex items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <button
+                      type="button"
+                      draggable
+                      className="flex size-7 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-muted active:cursor-grabbing"
+                      aria-label="Geser untuk mengubah urutan pihak"
+                      title="Geser untuk mengubah urutan"
+                      onDragStart={(ev) => {
+                        ev.dataTransfer.effectAllowed = "move";
+                        ev.dataTransfer.setData("text/plain", p.id);
+                        setDraggingId(p.id);
+                        const card = (ev.currentTarget as HTMLElement).closest(
+                          "[data-party-card]"
+                        );
+                        if (card) {
+                          ev.dataTransfer.setDragImage(card as Element, 24, 24);
+                        }
+                      }}
+                      onDragEnd={() => {
+                        setDraggingId(null);
+                        setDragOverId(null);
+                      }}
+                    >
+                      <GripVertical className="size-4" />
+                    </button>
+                    <div className="flex flex-col">
+                      <button
+                        type="button"
+                        className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+                        aria-label="Naikkan urutan pihak"
+                        title="Naikkan"
+                        disabled={index === 0}
+                        onClick={() => moveParty(index, -1)}
+                      >
+                        <ChevronUp className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+                        aria-label="Turunkan urutan pihak"
+                        title="Turunkan"
+                        disabled={index === pihak.length - 1}
+                        onClick={() => moveParty(index, 1)}
+                      >
+                        <ChevronDown className="size-3.5" />
+                      </button>
+                    </div>
+                  </div>
                   <div className="flex flex-1 flex-wrap items-center gap-1.5">
                     {p.roles.map((roleItem, roleIndex) => (
                       <div key={`${p.id}-${roleIndex}`} className="flex h-8 items-center gap-1 rounded-md border px-1.5">
@@ -605,14 +766,88 @@ export function TransaksiEditDialog({
                 {p.ektp.length > 0 && (
                   <TooltipProvider delayDuration={150}>
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      {p.ektp.map((e) => (
+                      {p.ektp.map((e, eIndex) => (
                         <Tooltip key={e.id}>
                           <TooltipTrigger asChild>
-                            <Badge
-                              variant="secondary"
-                              className="cursor-help gap-1.5"
+                            <span
+                              data-ektp-chip
+                              className={cn(
+                                "inline-flex cursor-help items-center gap-1 rounded-full bg-secondary px-1 py-0.5 text-xs font-medium whitespace-nowrap text-secondary-foreground",
+                                dragOverEktp === e.id &&
+                                  draggingEktp?.ektpId !== e.id
+                                  ? "ring-2 ring-primary/30"
+                                  : "",
+                                draggingEktp?.ektpId === e.id ? "opacity-60" : ""
+                              )}
+                              onDragOver={(ev) => {
+                                if (!draggingEktp || draggingEktp.partyId !== p.id) {
+                                  return;
+                                }
+                                ev.preventDefault();
+                                ev.dataTransfer.dropEffect = "move";
+                                if (dragOverEktp !== e.id) setDragOverEktp(e.id);
+                              }}
+                              onDragLeave={() =>
+                                setDragOverEktp((current) =>
+                                  current === e.id ? null : current
+                                )
+                              }
+                              onDrop={(ev) => {
+                                ev.preventDefault();
+                                const fromId =
+                                  Number(ev.dataTransfer.getData("text/plain")) ||
+                                  draggingEktp?.ektpId ||
+                                  0;
+                                requestEktpReorder(p.id, fromId, e.id);
+                              }}
                             >
+                              <button
+                                type="button"
+                                draggable
+                                className="cursor-grab text-muted-foreground hover:text-foreground active:cursor-grabbing"
+                                aria-label={`Geser ${e.nama}`}
+                                title="Geser untuk mengubah urutan e-KTP"
+                                onDragStart={(ev) => {
+                                  ev.dataTransfer.effectAllowed = "move";
+                                  ev.dataTransfer.setData("text/plain", String(e.id));
+                                  setDraggingEktp({ partyId: p.id, ektpId: e.id });
+                                  const chip = (ev.currentTarget as HTMLElement).closest(
+                                    "[data-ektp-chip]"
+                                  );
+                                  if (chip) {
+                                    ev.dataTransfer.setDragImage(chip as Element, 12, 12);
+                                  }
+                                }}
+                                onDragEnd={() => {
+                                  setDraggingEktp(null);
+                                  setDragOverEktp(null);
+                                }}
+                              >
+                                <GripVertical className="size-3" />
+                              </button>
                               {e.nama}
+                              <span className="flex flex-col">
+                                <button
+                                  type="button"
+                                  className="flex h-2.5 items-center justify-center rounded text-muted-foreground hover:text-foreground disabled:opacity-30"
+                                  aria-label={`Naikkan ${e.nama}`}
+                                  title="Naikkan"
+                                  disabled={eIndex === 0}
+                                  onClick={() => moveEktp(p.id, eIndex, -1)}
+                                >
+                                  <ChevronUp className="size-2.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="flex h-2.5 items-center justify-center rounded text-muted-foreground hover:text-foreground disabled:opacity-30"
+                                  aria-label={`Turunkan ${e.nama}`}
+                                  title="Turunkan"
+                                  disabled={eIndex === p.ektp.length - 1}
+                                  onClick={() => moveEktp(p.id, eIndex, 1)}
+                                >
+                                  <ChevronDown className="size-2.5" />
+                                </button>
+                              </span>
                               <button
                                 type="button"
                                 onClick={() =>
@@ -632,7 +867,7 @@ export function TransaksiEditDialog({
                               >
                                 <Trash2 className="size-3" />
                               </button>
-                            </Badge>
+                            </span>
                           </TooltipTrigger>
                           <TooltipContent side="top" className="max-w-[280px]">
                             <div className="grid gap-0.5 text-left text-[11.5px] leading-relaxed">
@@ -1091,6 +1326,7 @@ export function TransaksiEditDialog({
             })}
           </div>
             </TabsContent>
+            </div>
           </Tabs>
         </div>
         <DialogFooter>
@@ -1101,6 +1337,98 @@ export function TransaksiEditDialog({
             {saving ? "Menyimpan..." : "Simpan Perubahan"}
           </Button>
         </DialogFooter>
+
+        <AlertDialog
+          open={pendingOrder !== null}
+          onOpenChange={(o) => !o && setPendingOrder(null)}
+        >
+          <AlertDialogContent className="sm:max-w-md">
+            <AlertDialogHeader>
+              <AlertDialogTitle>Ubah urutan pihak?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Urutan baru akan dipakai sebagai urutan pihak pada transaksi dan
+                dokumen. Perubahan tersimpan setelah tombol Simpan Perubahan.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border bg-muted/30 p-2">
+              {pendingOrder?.map((p, index) => (
+                <div key={p.id} className="flex gap-2 rounded-md bg-background px-2 py-1.5">
+                  <span className="w-4 shrink-0 text-right text-[11.5px] text-muted-foreground">
+                    {index + 1}.
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[12px] font-medium">
+                      {p.roles.map((r) => r.role).join(" / ") || "-"}
+                    </p>
+                    <p className="truncate text-[11px] text-muted-foreground">
+                      {p.ektp.map((e) => e.nama).join(", ") || "Belum ada e-KTP"}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setPendingOrder(null)}>
+                Batal
+              </AlertDialogCancel>
+              <AlertDialogAction
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (pendingOrder) {
+                    setPihak(pendingOrder);
+                    toast.success("Urutan pihak diperbarui");
+                  }
+                  setPendingOrder(null);
+                }}
+              >
+                Ya, Terapkan
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog
+          open={pendingEktpOrder !== null}
+          onOpenChange={(o) => !o && setPendingEktpOrder(null)}
+        >
+          <AlertDialogContent className="sm:max-w-md">
+            <AlertDialogHeader>
+              <AlertDialogTitle>Ubah urutan e-KTP?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Urutan e-KTP menentukan urutan nama pada pihak ini, termasuk pada
+                dokumen. Perubahan tersimpan setelah tombol Simpan Perubahan.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border bg-muted/30 p-2">
+              {pendingEktpOrder?.items.map((e, index) => (
+                <div key={e.id} className="flex gap-2 rounded-md bg-background px-2 py-1.5">
+                  <span className="w-4 shrink-0 text-right text-[11.5px] text-muted-foreground">
+                    {index + 1}.
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[12px] font-medium">{e.nama}</p>
+                    <p className="truncate font-mono text-[11px] text-muted-foreground">
+                      {e.nik || "-"}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setPendingEktpOrder(null)}>
+                Batal
+              </AlertDialogCancel>
+              <AlertDialogAction
+                onClick={(e) => {
+                  e.preventDefault();
+                  applyEktpOrder();
+                }}
+              >
+                Ya, Terapkan
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </DialogContent>
     </Dialog>
   );

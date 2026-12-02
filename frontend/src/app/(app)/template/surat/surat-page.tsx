@@ -1,5 +1,7 @@
 "use client";
 
+import { PaginationControls } from "@/components/pagination-controls";
+
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, ScrollText, AlertTriangle, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -259,19 +261,11 @@ export default function SuratPage() {
             ? ` (difilter dari ${items.length})`
             : ""}
         </span>
-        <div className="flex gap-1">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-            Sebelumnya
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page >= totalPages}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            Berikutnya
-          </Button>
-        </div>
+        <PaginationControls
+          page={page}
+          totalPages={totalPages}
+          onPageChange={setPage}
+        />
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>

@@ -1,5 +1,7 @@
 "use client";
 
+import { PaginationControls } from "@/components/pagination-controls";
+
 import { useEffect, useState } from "react";
 import { Search, Plus, Pencil, Trash2, Briefcase, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
@@ -177,19 +179,11 @@ export default function PekerjaanPage() {
           Menampilkan {total === 0 ? 0 : (page - 1) * pageSize + 1}–
           {Math.min(page * pageSize, total)} dari {total}
         </span>
-        <div className="flex gap-1">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-            Sebelumnya
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page >= Math.max(1, Math.ceil(total / pageSize))}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            Berikutnya
-          </Button>
-        </div>
+        <PaginationControls
+          page={page}
+          totalPages={Math.max(1, Math.ceil(total / pageSize))}
+          onPageChange={setPage}
+        />
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>

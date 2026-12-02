@@ -1,5 +1,7 @@
 "use client";
 
+import { PaginationControls } from "@/components/pagination-controls";
+
 import { useEffect, useState } from "react";
 import {
   AlertTriangle,
@@ -15,6 +17,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { api } from "@/lib/api";
+import { formatEktpAddress } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -73,6 +76,7 @@ export default function PejabatPage() {
   const [deleting, setDeleting] = useState(false);
 
   const [ektp, setEktp] = useState<EktpRecord | null>(null);
+  const [showEktpSearch, setShowEktpSearch] = useState(false);
   const [wilayahId, setWilayahId] = useState<number | null>(null);
   const [ektpSearch, setEktpSearch] = useState("");
   const [ektpResults, setEktpResults] = useState<EktpRecord[]>([]);
@@ -115,16 +119,17 @@ export default function PejabatPage() {
   }, []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !showEktpSearch) return;
     const t = setTimeout(() => {
       api.listEktp(ektpSearch, 1, 8).then((r) => setEktpResults(r.data));
     }, 250);
     return () => clearTimeout(t);
-  }, [ektpSearch, open]);
+  }, [ektpSearch, open, showEktpSearch]);
 
   const handleOpenCreate = () => {
     setEditing(null);
     setEktp(null);
+    setShowEktpSearch(false);
     setWilayahId(null);
     setEktpSearch("");
     setEktpResults([]);
@@ -138,6 +143,7 @@ export default function PejabatPage() {
   const handleOpenEdit = (r: Pejabat) => {
     setEditing(r);
     setEktp(r.ektp ?? null);
+    setShowEktpSearch(false);
     setWilayahId(r.wilayah_id ?? null);
     setEktpSearch("");
     setEktpResults([]);
@@ -296,19 +302,11 @@ export default function PejabatPage() {
           Menampilkan {total === 0 ? 0 : (page - 1) * pageSize + 1}–
           {Math.min(page * pageSize, total)} dari {total}
         </span>
-        <div className="flex gap-1">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-            Sebelumnya
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page >= Math.max(1, Math.ceil(total / pageSize))}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            Berikutnya
-          </Button>
-        </div>
+        <PaginationControls
+          page={page}
+          totalPages={Math.max(1, Math.ceil(total / pageSize))}
+          onPageChange={setPage}
+        />
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -373,55 +371,86 @@ export default function PejabatPage() {
                     variant="ghost"
                     size="icon"
                     className="size-8"
-                    onClick={() => setEktp(null)}
+                    aria-label="Ganti e-KTP"
+                    onClick={() => {
+                      setEktp(null);
+                      setShowEktpSearch(true);
+                    }}
                   >
                     <X className="size-4" />
                   </Button>
                 </div>
-              ) : (
-                <p className="text-[12px] text-muted-foreground">
-                  Pilih dari hasil pencarian di bawah.
-                </p>
-              )}
-              <div className="relative">
-                <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={ektpSearch}
-                  onChange={(e) => setEktpSearch(e.target.value)}
-                  placeholder="Cari nama atau NIK..."
-                  className="pl-9"
-                />
-              </div>
-              <div className="max-h-40 overflow-y-auto rounded-lg border">
-                {ektpResults.length === 0 ? (
-                  <p className="px-3 py-4 text-center text-[12px] text-muted-foreground">
-                    Tidak ditemukan
-                  </p>
-                ) : (
-                  ektpResults.map((e) => (
-                    <button
-                      key={e.id}
+              ) : showEktpSearch ? (
+                <>
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        value={ektpSearch}
+                        onChange={(e) => setEktpSearch(e.target.value)}
+                        placeholder="Cari nama atau NIK..."
+                        className="pl-9"
+                      />
+                    </div>
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Tutup pencarian"
                       onClick={() => {
-                        setEktp(e);
+                        setShowEktpSearch(false);
                         setEktpSearch("");
                         setEktpResults([]);
                       }}
-                      className="flex w-full items-center justify-between gap-2 border-b px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-accent"
                     >
-                      <span className="min-w-0">
-                        <span className="block truncate text-[12.5px] font-medium">
-                          {e.nama}
-                        </span>
-                        <span className="block font-mono text-[10.5px] text-muted-foreground">
-                          {e.nik}
-                        </span>
-                      </span>
-                      <Plus className="size-3.5 shrink-0 text-muted-foreground" />
-                    </button>
-                  ))
-                )}
-              </div>
+                      <X className="size-4" />
+                    </Button>
+                  </div>
+                  <div className="max-h-40 overflow-y-auto rounded-lg border">
+                    {ektpResults.length === 0 ? (
+                      <p className="px-3 py-4 text-center text-[12px] text-muted-foreground">
+                        Tidak ditemukan
+                      </p>
+                    ) : (
+                      ektpResults.map((e) => (
+                        <button
+                          key={e.id}
+                          type="button"
+                          onClick={() => {
+                            setEktp(e);
+                            setEktpSearch("");
+                            setEktpResults([]);
+                            setShowEktpSearch(false);
+                          }}
+                          className="flex w-full items-center justify-between gap-2 border-b px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-accent"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-[12.5px] font-medium">
+                              {e.nama}
+                            </span>
+                            <span className="block font-mono text-[10.5px] text-muted-foreground">
+                              {e.nik}
+                            </span>
+                            <span className="block text-[10.5px] text-muted-foreground">
+                              {formatEktpAddress(e)}
+                            </span>
+                          </span>
+                          <Plus className="size-3.5 shrink-0 text-muted-foreground" />
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full justify-start"
+                  onClick={() => setShowEktpSearch(true)}
+                >
+                  <Plus className="size-4" /> Pilih e-KTP
+                </Button>
+              )}
             </div>
 
             <div className="space-y-1.5">

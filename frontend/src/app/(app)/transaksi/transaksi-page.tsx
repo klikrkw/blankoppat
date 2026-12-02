@@ -1,5 +1,7 @@
 "use client";
 
+import { PaginationControls } from "@/components/pagination-controls";
+
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -444,24 +446,11 @@ export default function TransaksiPage() {
               Menampilkan {(txPage - 1) * txPageSize + 1}–
               {Math.min(txPage * txPageSize, txTotal)} dari {txTotal}
             </span>
-            <div className="flex gap-1">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={txPage <= 1}
-                onClick={() => setTxPage((p) => p - 1)}
-              >
-                Sebelumnya
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={txPage * txPageSize >= txTotal}
-                onClick={() => setTxPage((p) => p + 1)}
-              >
-                Berikutnya
-              </Button>
-            </div>
+            <PaginationControls
+              page={txPage}
+              totalPages={Math.max(1, Math.ceil(txTotal / txPageSize))}
+              onPageChange={setTxPage}
+            />
           </div>
         </TabsContent>
       </Tabs>

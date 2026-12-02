@@ -1,5 +1,7 @@
 "use client";
 
+import { PaginationControls } from "@/components/pagination-controls";
+
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { api } from "@/lib/api";
@@ -97,22 +99,11 @@ export default function AuditLogPage() {
         <span>
           Menampilkan {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} dari {total}
         </span>
-        <div className="flex gap-1">
-          <button
-            disabled={page <= 1}
-            onClick={() => setPage((p) => p - 1)}
-            className="rounded-md border px-2.5 py-1 disabled:opacity-40"
-          >
-            Sebelumnya
-          </button>
-          <button
-            disabled={page >= totalPages}
-            onClick={() => setPage((p) => p + 1)}
-            className="rounded-md border px-2.5 py-1 disabled:opacity-40"
-          >
-            Berikutnya
-          </button>
-        </div>
+        <PaginationControls
+          page={page}
+          totalPages={totalPages}
+          onPageChange={setPage}
+        />
       </div>
     </div>
   );
