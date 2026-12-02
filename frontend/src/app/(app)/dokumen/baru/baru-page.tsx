@@ -275,7 +275,7 @@ export default function DokumenBaruPage() {
 
   useEffect(() => {
     const t = setTimeout(() => {
-      api.listObyek(obyekSearch, 1, 8).then((r) => setObyekList(r.data));
+      api.listObyek(obyekSearch, 1, 4, "desc").then((r) => setObyekList(r.data));
     }, 250);
     return () => clearTimeout(t);
   }, [obyekSearch]);
@@ -1013,7 +1013,7 @@ export default function DokumenBaruPage() {
           api.getObyek(saved.id).then((detail) => {
             if (!detail) return;
             setObyekList((list) =>
-              [detail, ...list.filter((x) => x.id !== detail.id)].slice(0, 8)
+              [detail, ...list.filter((x) => x.id !== detail.id)].slice(0, 4)
             );
           });
         }}

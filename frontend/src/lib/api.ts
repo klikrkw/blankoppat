@@ -168,11 +168,16 @@ export const api = {
     });
   },
 
-  async listObyek(search = "", page = 1, pageSize = 10) {
+  async listObyek(
+    search = "",
+    page = 1,
+    pageSize = 10,
+    order: "asc" | "desc" = "asc"
+  ) {
     await delay();
     return apiFetch<{ data: Obyek[]; total: number; page: number; page_size: number }>(
       "/api/v1/obyek",
-      { query: { search, page, page_size: pageSize } }
+      { query: { search, page, page_size: pageSize, order } }
     );
   },
 

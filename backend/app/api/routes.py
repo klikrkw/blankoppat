@@ -1290,6 +1290,7 @@ def list_obyek(
     search: str = Query(""),
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=100),
+    order: str = Query("asc"),
     session: Session = Depends(session_dep),
     user: dict = Depends(get_current_user),
 ):
@@ -1300,7 +1301,9 @@ def list_obyek(
             Obyek.nomor_hak.like(like) | Obyek.nib.like(like) | Obyek.nop.like(like) | Obyek.nomor_seri_blanko.like(like) | Obyek.persil.like(like) | Obyek.atas_nama.like(like)
         )
     total = session.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
-    rows = session.execute(stmt.order_by(Obyek.id).offset((page - 1) * page_size).limit(page_size)).scalars().all()
+    # `order=desc` dipakai untuk menampilkan objek terbaru lebih dulu.
+    order_by = Obyek.id.desc() if order.strip().lower() == "desc" else Obyek.id.asc()
+    rows = session.execute(stmt.order_by(order_by).offset((page - 1) * page_size).limit(page_size)).scalars().all()
     return {
         "data": [serialize_obyek(r, session) for r in rows],
         "total": total,
