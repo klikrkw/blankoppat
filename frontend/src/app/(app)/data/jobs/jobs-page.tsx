@@ -1,5 +1,7 @@
 "use client";
 
+import { SavingOverlay } from "@/components/saving-overlay";
+
 import { PaginationControls } from "@/components/pagination-controls";
 
 import { useEffect, useState } from "react";
@@ -277,6 +279,7 @@ export default function JobsPage() {
               </Button>
             </DialogFooter>
           </form>
+          <SavingOverlay show={isSubmitting} />
         </DialogContent>
       </Dialog>
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { SavingOverlay } from "@/components/saving-overlay";
+
 import { useEffect, useState } from "react";
 import { Plus, Pencil, Trash2, Link2, Unlink, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
@@ -227,6 +229,7 @@ export default function JenisTransaksiPage() {
               </Button>
             </DialogFooter>
           </form>
+          <SavingOverlay show={isSubmitting} />
         </DialogContent>
       </Dialog>
 

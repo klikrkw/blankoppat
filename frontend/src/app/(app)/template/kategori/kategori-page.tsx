@@ -1,5 +1,7 @@
 "use client";
 
+import { SavingOverlay } from "@/components/saving-overlay";
+
 import { useEffect, useState } from "react";
 import { AlertTriangle, FolderKanban, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -127,6 +129,7 @@ export default function KategoriPage() {
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" {...register("is_active")} className="size-4" /> Aktif</label>
             <DialogFooter><Button type="button" variant="outline" onClick={() => setOpen(false)}>Batal</Button><Button type="submit" disabled={isSubmitting}>{isSubmitting ? "Menyimpan..." : "Simpan"}</Button></DialogFooter>
           </form>
+          <SavingOverlay show={isSubmitting} />
         </DialogContent>
       </Dialog>
 

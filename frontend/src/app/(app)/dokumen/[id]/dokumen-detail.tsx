@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Download, Printer, Pencil, Save, Trash2, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Download, Loader2, Printer, Pencil, Save, Trash2, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { downloadBlob, printText } from "@/lib/download";
@@ -126,7 +126,12 @@ export default function DokumenDetailPage({ id }: { id: string }) {
         <div className="flex gap-2">
           {editing ? (
             <Button onClick={handleSaveEdit} disabled={saving}>
-              <Save className="size-4" /> {saving ? "Menyimpan..." : "Simpan"}
+              {saving ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Save className="size-4" />
+              )}{" "}
+              {saving ? "Menyimpan..." : "Simpan"}
             </Button>
           ) : (
             <Button variant="outline" onClick={handleStartEdit}>

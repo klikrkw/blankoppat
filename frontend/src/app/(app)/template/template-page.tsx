@@ -1,5 +1,7 @@
 "use client";
 
+import { SavingOverlay } from "@/components/saving-overlay";
+
 import { PaginationControls } from "@/components/pagination-controls";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -473,6 +475,7 @@ export default function TemplatePage() {
                 </Button>
               </DialogFooter>
             </form>
+            <SavingOverlay show={isSubmitting} />
           </DialogContent>
         </Dialog>
       </PageHeader>

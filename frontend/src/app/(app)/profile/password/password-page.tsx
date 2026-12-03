@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { KeyRound, Lock, Save, ShieldCheck } from "lucide-react";
+import { KeyRound, Loader2, Lock, Save, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { AccountTabs } from "@/components/account-tabs";
@@ -137,7 +137,11 @@ export default function ChangePasswordPage() {
 
             <div className="flex justify-end">
               <Button type="submit" disabled={saving}>
-                <Save className="size-4" />
+                {saving ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Save className="size-4" />
+                )}
                 {saving ? "Menyimpan..." : "Simpan Password Baru"}
               </Button>
             </div>

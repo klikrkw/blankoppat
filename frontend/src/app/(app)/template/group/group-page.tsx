@@ -1,5 +1,7 @@
 "use client";
 
+import { SavingOverlay } from "@/components/saving-overlay";
+
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -390,6 +392,7 @@ export default function GroupPage() {
               {saving ? "Menyimpan..." : editing ? "Simpan" : "Buat"}
             </Button>
           </DialogFooter>
+          <SavingOverlay show={saving} />
         </DialogContent>
       </Dialog>
 

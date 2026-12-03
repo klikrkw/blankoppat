@@ -902,7 +902,9 @@ export const api = {
   async listTransaksi(
     search = "",
     page = 1,
-    pageSize = 10
+    pageSize = 10,
+    sort: "nomor" | "tanggal" | "jenis" = "tanggal",
+    order: "asc" | "desc" = "desc"
   ): Promise<{
     data: (Transaksi & { jenistransaksi?: { nama_jenistransaksi: string } })[];
     total: number;
@@ -915,7 +917,9 @@ export const api = {
       total: number;
       page: number;
       page_size: number;
-    }>("/api/v1/transaksi", { query: { search, page, page_size: pageSize } });
+    }>("/api/v1/transaksi", {
+      query: { search, page, page_size: pageSize, sort, order },
+    });
   },
 
   async deleteTransaksi(id: string): Promise<void> {

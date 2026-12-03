@@ -2582,6 +2582,8 @@ def list_transaksi(
     search: str = Query(""),
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=100),
+    sort: str = Query("tanggal"),
+    order: str = Query("desc"),
     session: Session = Depends(session_dep),
     user: dict = Depends(get_current_user),
 ):
@@ -2592,8 +2594,26 @@ def list_transaksi(
             Transaksi.nomor_transaksi.like(like) | Transaksi.judul.like(like) | Transaksi.keterangan.like(like)
         )
     total = session.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
+
+    sort_key = sort.strip().lower()
+    descending = order.strip().lower() != "asc"
+    if sort_key == "jenis":
+        stmt = stmt.outerjoin(
+            JenisTransaksi, JenisTransaksi.id == Transaksi.jenistransaksi_id
+        )
+        sort_column = func.lower(JenisTransaksi.nama_jenistransaksi)
+    elif sort_key == "nomor":
+        sort_column = func.lower(Transaksi.nomor_transaksi)
+    else:
+        sort_column = Transaksi.tanggal_transaksi
+
+    order_by = (
+        [sort_column.desc(), Transaksi.created_at.desc()]
+        if descending
+        else [sort_column.asc(), Transaksi.created_at.desc()]
+    )
     rows = session.execute(
-        stmt.order_by(Transaksi.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
+        stmt.order_by(*order_by).offset((page - 1) * page_size).limit(page_size)
     ).scalars().all()
     return {
         "data": [

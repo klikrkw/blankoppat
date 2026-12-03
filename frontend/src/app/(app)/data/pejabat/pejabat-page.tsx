@@ -1,8 +1,11 @@
 "use client";
 
+import { SavingOverlay } from "@/components/saving-overlay";
+
 import { PaginationControls } from "@/components/pagination-controls";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { cn } from "@/lib/utils";
 import {
   AlertTriangle,
   Pencil,
@@ -80,6 +83,8 @@ export default function PejabatPage() {
   const [wilayahId, setWilayahId] = useState<number | null>(null);
   const [ektpSearch, setEktpSearch] = useState("");
   const [ektpResults, setEktpResults] = useState<EktpRecord[]>([]);
+  const [ektpActiveIndex, setEktpActiveIndex] = useState(-1);
+  const ektpListRef = useRef<HTMLDivElement | null>(null);
 
   const {
     handleSubmit,
@@ -121,10 +126,57 @@ export default function PejabatPage() {
   useEffect(() => {
     if (!open || !showEktpSearch) return;
     const t = setTimeout(() => {
-      api.listEktp(ektpSearch, 1, 8).then((r) => setEktpResults(r.data));
+      api.listEktp(ektpSearch, 1, 8).then((r) => {
+        setEktpResults(r.data);
+        setEktpActiveIndex(-1);
+      });
     }, 250);
     return () => clearTimeout(t);
   }, [ektpSearch, open, showEktpSearch]);
+
+  const selectEktp = (record: EktpRecord) => {
+    setEktp(record);
+    setEktpSearch("");
+    setEktpResults([]);
+    setShowEktpSearch(false);
+    setEktpActiveIndex(-1);
+  };
+
+  const scrollEktpOptionIntoView = (index: number) => {
+    requestAnimationFrame(() => {
+      const el = ektpListRef.current?.querySelector<HTMLElement>(
+        `[data-ektp-index="${index}"]`
+      );
+      el?.scrollIntoView({ block: "nearest" });
+    });
+  };
+
+  const handleEktpKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (!ektpResults.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      const next = Math.min(ektpActiveIndex + 1, ektpResults.length - 1);
+      setEktpActiveIndex(next);
+      scrollEktpOptionIntoView(next);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = Math.max(ektpActiveIndex - 1, 0);
+      setEktpActiveIndex(next);
+      scrollEktpOptionIntoView(next);
+    } else if (e.key === "Enter") {
+      const picked = ektpActiveIndex >= 0 ? ektpResults[ektpActiveIndex] : undefined;
+      if (picked) {
+        e.preventDefault();
+        selectEktp(picked);
+      }
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      setShowEktpSearch(false);
+      setEktpSearch("");
+      setEktpResults([]);
+      setEktpActiveIndex(-1);
+    }
+  };
 
   const handleOpenCreate = () => {
     setEditing(null);
@@ -375,6 +427,7 @@ export default function PejabatPage() {
                     onClick={() => {
                       setEktp(null);
                       setShowEktpSearch(true);
+                      setEktpActiveIndex(-1);
                     }}
                   >
                     <X className="size-4" />
@@ -387,7 +440,11 @@ export default function PejabatPage() {
                       <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                       <Input
                         value={ektpSearch}
-                        onChange={(e) => setEktpSearch(e.target.value)}
+                        onChange={(e) => {
+                          setEktpSearch(e.target.value);
+                          setEktpActiveIndex(-1);
+                        }}
+                        onKeyDown={handleEktpKeyDown}
                         placeholder="Cari nama atau NIK..."
                         className="pl-9"
                       />
@@ -401,28 +458,32 @@ export default function PejabatPage() {
                         setShowEktpSearch(false);
                         setEktpSearch("");
                         setEktpResults([]);
+                        setEktpActiveIndex(-1);
                       }}
                     >
                       <X className="size-4" />
                     </Button>
                   </div>
-                  <div className="max-h-40 overflow-y-auto rounded-lg border">
+                  <div
+                    ref={ektpListRef}
+                    className="max-h-40 overflow-y-auto rounded-lg border"
+                  >
                     {ektpResults.length === 0 ? (
                       <p className="px-3 py-4 text-center text-[12px] text-muted-foreground">
                         Tidak ditemukan
                       </p>
                     ) : (
-                      ektpResults.map((e) => (
+                      ektpResults.map((e, index) => (
                         <button
                           key={e.id}
                           type="button"
-                          onClick={() => {
-                            setEktp(e);
-                            setEktpSearch("");
-                            setEktpResults([]);
-                            setShowEktpSearch(false);
-                          }}
-                          className="flex w-full items-center justify-between gap-2 border-b px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-accent"
+                          data-ektp-index={index}
+                          onClick={() => selectEktp(e)}
+                          onMouseEnter={() => setEktpActiveIndex(index)}
+                          className={cn(
+                            "flex w-full items-center justify-between gap-2 border-b px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-accent",
+                            index === ektpActiveIndex ? "bg-accent" : ""
+                          )}
                         >
                           <span className="min-w-0">
                             <span className="block truncate text-[12.5px] font-medium">
@@ -446,7 +507,10 @@ export default function PejabatPage() {
                   type="button"
                   variant="outline"
                   className="w-full justify-start"
-                  onClick={() => setShowEktpSearch(true)}
+                  onClick={() => {
+                    setShowEktpSearch(true);
+                    setEktpActiveIndex(-1);
+                  }}
                 >
                   <Plus className="size-4" /> Pilih e-KTP
                 </Button>
@@ -467,6 +531,7 @@ export default function PejabatPage() {
               </Button>
             </DialogFooter>
           </form>
+          <SavingOverlay show={isSubmitting} />
         </DialogContent>
       </Dialog>
 

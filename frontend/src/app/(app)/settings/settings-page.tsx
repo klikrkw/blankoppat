@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Building2, IdCard, Plus, Save, Search, Settings2, X } from "lucide-react";
+import { Building2, IdCard, Loader2, Plus, Save, Search, Settings2, X } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { PageHeader } from "@/components/page-header";
@@ -75,7 +75,12 @@ export default function SettingsPage() {
         description="Pengaturan perusahaan dan sistem aplikasi."
       >
         <Button onClick={handleSave} disabled={saving}>
-          <Save className="size-4" /> {saving ? "Menyimpan..." : "Simpan Perubahan"}
+          {saving ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Save className="size-4" />
+          )}{" "}
+          {saving ? "Menyimpan..." : "Simpan Perubahan"}
         </Button>
       </PageHeader>
 

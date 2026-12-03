@@ -1,5 +1,7 @@
 "use client";
 
+import { SavingOverlay } from "@/components/saving-overlay";
+
 import { PaginationControls } from "@/components/pagination-controls";
 
 import { useEffect, useRef, useState } from "react";
@@ -513,6 +515,7 @@ export default function EktpPage() {
               </Button>
             </DialogFooter>
           </form>
+          <SavingOverlay show={isSubmitting} />
         </DialogContent>
       </Dialog>
 

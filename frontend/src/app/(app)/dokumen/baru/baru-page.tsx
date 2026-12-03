@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -145,6 +145,8 @@ export default function DokumenBaruPage() {
   const [pejabatSearch, setPejabatSearch] = useState("");
   const [ektpSearch, setEktpSearch] = useState("");
   const [ektpResults, setEktpResults] = useState<EktpRecord[]>([]);
+  const [ektpActiveIndex, setEktpActiveIndex] = useState(-1);
+  const ektpListRef = useRef<HTMLDivElement | null>(null);
   const [ektpForPihak, setEktpForPihak] = useState<string | null>(null);
 
   const [fieldGroups, setFieldGroups] = useState<
@@ -191,7 +193,10 @@ export default function DokumenBaruPage() {
 
   useEffect(() => {
     const t = setTimeout(() => {
-      api.listEktp(ektpSearch, 1, 6).then((r) => setEktpResults(r.data));
+      api.listEktp(ektpSearch, 1, 6).then((r) => {
+        setEktpResults(r.data);
+        setEktpActiveIndex(-1);
+      });
     }, 250);
     return () => clearTimeout(t);
   }, [ektpSearch]);
@@ -709,6 +714,44 @@ export default function DokumenBaruPage() {
       )
     );
     setEktpForPihak(null);
+    setEktpActiveIndex(-1);
+  };
+
+  const scrollEktpOptionIntoView = (index: number) => {
+    requestAnimationFrame(() => {
+      const el = ektpListRef.current?.querySelector<HTMLElement>(
+        `[data-ektp-index="${index}"]`
+      );
+      el?.scrollIntoView({ block: "nearest" });
+    });
+  };
+
+  const handleEktpKeyDown = (
+    e: KeyboardEvent<HTMLInputElement>,
+    partyId: string
+  ) => {
+    if (!ektpResults.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      const next = Math.min(ektpActiveIndex + 1, ektpResults.length - 1);
+      setEktpActiveIndex(next);
+      scrollEktpOptionIntoView(next);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = Math.max(ektpActiveIndex - 1, 0);
+      setEktpActiveIndex(next);
+      scrollEktpOptionIntoView(next);
+    } else if (e.key === "Enter") {
+      const picked = ektpActiveIndex >= 0 ? ektpResults[ektpActiveIndex] : undefined;
+      if (picked) {
+        e.preventDefault();
+        addEktpToPihak(partyId, picked);
+      }
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      setEktpForPihak(null);
+      setEktpActiveIndex(-1);
+    }
   };
 
   const handleGenerate = async () => {
@@ -1042,10 +1085,15 @@ export default function DokumenBaruPage() {
                               ));
                             }}
                           >
-                            <SelectTrigger className="h-7 border-0 px-1 text-[12px] shadow-none">
-                              <SelectValue />
+                            <SelectTrigger
+                              className="h-7 w-auto min-w-32 border-0 px-1 text-[12px] shadow-none"
+                              aria-label={roleItem.sebutan || roleItem.role}
+                            >
+                              <span className="truncate">
+                                {roleItem.sebutan || roleItem.role}
+                              </span>
                             </SelectTrigger>
-                            <SelectContent>
+                            <SelectContent position="popper" align="start">
                               {pihakRoles.map((r) => (
                                 <SelectItem key={r.id} value={r.role}>{r.role} — {r.sebutan}</SelectItem>
                               ))}
@@ -1078,7 +1126,10 @@ export default function DokumenBaruPage() {
                     <Button
                       variant="outline"
                       className="mt-1.5 w-full justify-start sm:mt-6"
-                      onClick={() => setEktpForPihak(ektpForPihak === p.id ? null : p.id)}
+                      onClick={() => {
+                        setEktpForPihak(ektpForPihak === p.id ? null : p.id);
+                        setEktpActiveIndex(-1);
+                      }}
                     >
                       <UserRound className="size-4" /> Pilih dari e-KTP
                     </Button>
@@ -1110,7 +1161,7 @@ export default function DokumenBaruPage() {
                     <SelectTrigger className="h-8 text-[12.5px]">
                       <SelectValue placeholder="Tanpa induk" />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent position="popper" align="start">
                       <SelectItem value="none">Tanpa induk</SelectItem>
                       {pihakList
                         .filter(
@@ -1185,17 +1236,29 @@ export default function DokumenBaruPage() {
                       <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                       <Input
                         value={ektpSearch}
-                        onChange={(e) => setEktpSearch(e.target.value)}
+                        onChange={(e) => {
+                          setEktpSearch(e.target.value);
+                          setEktpActiveIndex(-1);
+                        }}
+                        onKeyDown={(e) => handleEktpKeyDown(e, p.id)}
                         placeholder="Cari NIK / nama..."
                         className="h-8 pl-8 text-[12.5px]"
                       />
                     </div>
-                    <div className="mt-2 max-h-48 space-y-1 overflow-y-auto scrollbar-thin">
-                      {ektpResults.map((e) => (
+                    <div
+                      ref={ektpListRef}
+                      className="mt-2 max-h-48 space-y-1 overflow-y-auto scrollbar-thin"
+                    >
+                      {ektpResults.map((e, index) => (
                         <button
                           key={e.id}
+                          data-ektp-index={index}
                           onClick={() => addEktpToPihak(p.id, e)}
-                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-accent"
+                          onMouseEnter={() => setEktpActiveIndex(index)}
+                          className={cn(
+                            "flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-accent",
+                            index === ektpActiveIndex ? "bg-accent" : ""
+                          )}
                         >
                           <span>
                             <span className="block text-[12.5px] font-medium">{e.nama}</span>

@@ -8,6 +8,7 @@ import {
   ArrowUpDown,
   AlertTriangle,
   FileText,
+  Loader2,
   Lock,
   Pencil,
   Plus,
@@ -38,6 +39,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DataGrid, type Column } from "@/components/data-grid";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { formatDateID } from "@/lib/format";
 import { TransaksiEditDialog } from "./transaksi-edit-dialog";
@@ -58,6 +66,7 @@ export default function TransaksiPage() {
   const [txSearch, setTxSearch] = useState("");
   const [txPage, setTxPage] = useState(1);
   const [txTotal, setTxTotal] = useState(0);
+  const [txSort, setTxSort] = useState("tanggal:desc");
   const txPageSize = 10;
 
   const refreshAvailable = (collection: SuratCollectionItem[], all: Surat[]) => {
@@ -65,11 +74,21 @@ export default function TransaksiPage() {
     setAvailableSurat(all.filter((s) => !ids.has(s.id)));
   };
 
-  const loadTransaksiList = () =>
-    api.listTransaksi(txSearch, txPage, txPageSize).then((r) => {
-      setTransaksiList(r.data);
-      setTxTotal(r.total);
-    });
+  const loadTransaksiList = () => {
+    const [sortBy, sortDir] = txSort.split(":");
+    return api
+      .listTransaksi(
+        txSearch,
+        txPage,
+        txPageSize,
+        sortBy as "nomor" | "tanggal" | "jenis",
+        sortDir as "asc" | "desc"
+      )
+      .then((r) => {
+        setTransaksiList(r.data);
+        setTxTotal(r.total);
+      });
+  };
 
   useEffect(() => {
     api.listJenistransaksi().then(setJenisList);
@@ -80,7 +99,7 @@ export default function TransaksiPage() {
     const t = setTimeout(loadTransaksiList, 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [txSearch, txPage]);
+  }, [txSearch, txPage, txSort]);
 
   useEffect(() => {
     if (selectedJenis === null) return;
@@ -273,7 +292,11 @@ export default function TransaksiPage() {
                     </CardTitle>
                     {selectedJenis !== null && (
                       <Button size="sm" onClick={handleSaveCollection} disabled={saving}>
-                        <Save className="size-3.5" />
+                        {saving ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <Save className="size-3.5" />
+                        )}
                         {saving ? "Menyimpan..." : "Simpan Koleksi"}
                       </Button>
                     )}
@@ -423,17 +446,38 @@ export default function TransaksiPage() {
         </TabsContent>
 
         <TabsContent value="daftar" className="mt-4">
-          <div className="relative mb-4 max-w-md">
-            <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={txSearch}
-              onChange={(e) => {
-                setTxSearch(e.target.value);
+          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative w-full max-w-md">
+              <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={txSearch}
+                onChange={(e) => {
+                  setTxSearch(e.target.value);
+                  setTxPage(1);
+                }}
+                placeholder="Cari nomor, judul, keterangan transaksi..."
+                className="pl-9"
+              />
+            </div>
+            <Select
+              value={txSort}
+              onValueChange={(v) => {
+                setTxSort(v);
                 setTxPage(1);
               }}
-              placeholder="Cari nomor, judul, keterangan transaksi..."
-              className="pl-9"
-            />
+            >
+              <SelectTrigger className="sm:w-56" aria-label="Urutkan transaksi">
+                <SelectValue placeholder="Urutkan" />
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                <SelectItem value="tanggal:desc">Tanggal terbaru</SelectItem>
+                <SelectItem value="tanggal:asc">Tanggal terlama</SelectItem>
+                <SelectItem value="nomor:asc">Nomor A–Z</SelectItem>
+                <SelectItem value="nomor:desc">Nomor Z–A</SelectItem>
+                <SelectItem value="jenis:asc">Jenis Transaksi A–Z</SelectItem>
+                <SelectItem value="jenis:desc">Jenis Transaksi Z–A</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <DataGrid
             items={transaksiList}

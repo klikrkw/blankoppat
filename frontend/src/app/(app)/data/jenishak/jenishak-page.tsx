@@ -1,5 +1,7 @@
 "use client";
 
+import { SavingOverlay } from "@/components/saving-overlay";
+
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Landmark, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -250,6 +252,7 @@ export default function JenisHakPage() {
               </Button>
             </DialogFooter>
           </form>
+          <SavingOverlay show={isSubmitting} />
         </DialogContent>
       </Dialog>
 

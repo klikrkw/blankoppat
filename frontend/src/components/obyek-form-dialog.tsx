@@ -1,5 +1,7 @@
 "use client";
 
+import { SavingOverlay } from "@/components/saving-overlay";
+
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useForm, Controller } from "react-hook-form";
@@ -418,6 +420,7 @@ export function ObyekFormDialog({
             </Button>
           </DialogFooter>
         </form>
+        <SavingOverlay show={isSubmitting} />
       </DialogContent>
     </Dialog>
   );

@@ -1,5 +1,7 @@
 "use client";
 
+import { SavingOverlay } from "@/components/saving-overlay";
+
 import { PaginationControls } from "@/components/pagination-controls";
 
 import { useEffect, useState } from "react";
@@ -357,6 +359,7 @@ export default function UsersPage() {
               {saving ? "Menyimpan..." : editing ? "Simpan Perubahan" : "Buat User"}
             </Button>
           </DialogFooter>
+          <SavingOverlay show={saving} />
         </DialogContent>
       </Dialog>
 

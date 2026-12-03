@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BadgeCheck, Mail, Save, UserRound } from "lucide-react";
+import { BadgeCheck, Loader2, Mail, Save, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -78,7 +78,12 @@ function ProfileForm({ user }: { user: User }) {
         description="Perbarui data akun yang Anda gunakan untuk masuk aplikasi."
       >
         <Button onClick={handleSave} disabled={saving}>
-          <Save className="size-4" /> {saving ? "Menyimpan..." : "Simpan Perubahan"}
+          {saving ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Save className="size-4" />
+          )}{" "}
+          {saving ? "Menyimpan..." : "Simpan Perubahan"}
         </Button>
       </PageHeader>
 

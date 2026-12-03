@@ -1,7 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, GripVertical, Plus, Search, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  ChevronDown,
+  ChevronUp,
+  GripVertical,
+  Loader2,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { formatEktpAddress, formatNumber } from "@/lib/format";
@@ -32,16 +40,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { SavingOverlay } from "@/components/saving-overlay";
 import { cn } from "@/lib/utils";
 import type { CustomField, CustomFieldGroup, EktpRecord, Item, JenisTransaksi, PihakRoleItem, SuratCollectionItem, Transaksi, Uraian, Pejabat } from "@/lib/types";
 
@@ -98,20 +97,17 @@ export function TransaksiEditDialog({
   const [pihak, setPihak] = useState<PihakEdit[]>([]);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
-  const [pendingOrder, setPendingOrder] = useState<PihakEdit[] | null>(null);
   const [draggingEktp, setDraggingEktp] = useState<{
     partyId: string;
     ektpId: number;
   } | null>(null);
   const [dragOverEktp, setDragOverEktp] = useState<number | null>(null);
-  const [pendingEktpOrder, setPendingEktpOrder] = useState<{
-    partyId: string;
-    items: EktpRecord[];
-  } | null>(null);
   const [collection, setCollection] = useState<SuratCollectionItem[]>([]);
   const [selectedSurat, setSelectedSurat] = useState<string[]>([]);
   const [ektpSearch, setEktpSearch] = useState("");
   const [ektpResults, setEktpResults] = useState<EktpRecord[]>([]);
+  const [ektpActiveIndex, setEktpActiveIndex] = useState(-1);
+  const ektpListRef = useRef<HTMLDivElement | null>(null);
   const [ektpForPihak, setEktpForPihak] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [fieldGroups, setFieldGroups] = useState<
@@ -246,7 +242,10 @@ export function TransaksiEditDialog({
   useEffect(() => {
     if (ektpSearch.trim()) {
       const t = setTimeout(() => {
-        api.listEktp(ektpSearch, 1, 6).then((r) => setEktpResults(r.data));
+        api.listEktp(ektpSearch, 1, 6).then((r) => {
+          setEktpResults(r.data);
+          setEktpActiveIndex(-1);
+        });
       }, 250);
       return () => clearTimeout(t);
     }
@@ -279,6 +278,44 @@ export function TransaksiEditDialog({
       )
     );
     setEktpForPihak(null);
+    setEktpActiveIndex(-1);
+  };
+
+  const scrollEktpOptionIntoView = (index: number) => {
+    requestAnimationFrame(() => {
+      const el = ektpListRef.current?.querySelector<HTMLElement>(
+        `[data-ektp-index="${index}"]`
+      );
+      el?.scrollIntoView({ block: "nearest" });
+    });
+  };
+
+  const handleEktpKeyDown = (
+    e: KeyboardEvent<HTMLInputElement>,
+    partyId: string
+  ) => {
+    if (!ektpResults.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      const next = Math.min(ektpActiveIndex + 1, ektpResults.length - 1);
+      setEktpActiveIndex(next);
+      scrollEktpOptionIntoView(next);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = Math.max(ektpActiveIndex - 1, 0);
+      setEktpActiveIndex(next);
+      scrollEktpOptionIntoView(next);
+    } else if (e.key === "Enter") {
+      const picked = ektpActiveIndex >= 0 ? ektpResults[ektpActiveIndex] : undefined;
+      if (picked) {
+        e.preventDefault();
+        addEktp(partyId, picked);
+      }
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      setEktpForPihak(null);
+      setEktpActiveIndex(-1);
+    }
   };
 
   const partyLabel = (p: PihakEdit) =>
@@ -376,63 +413,65 @@ export function TransaksiEditDialog({
     setDraggingId(null);
     setDragOverId(null);
     if (!fromId || !toId || fromId === toId) return;
-    const fromIndex = pihak.findIndex((x) => x.id === fromId);
-    const toIndex = pihak.findIndex((x) => x.id === toId);
-    if (fromIndex < 0 || toIndex < 0) return;
-    const next = [...pihak];
-    const [moved] = next.splice(fromIndex, 1);
-    next.splice(toIndex, 0, moved);
-    setPendingOrder(next);
+    setPihak((list) => {
+      const fromIndex = list.findIndex((x) => x.id === fromId);
+      const toIndex = list.findIndex((x) => x.id === toId);
+      if (fromIndex < 0 || toIndex < 0) return list;
+      const next = [...list];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
   };
 
   const moveParty = (index: number, delta: number) => {
-    const target = index + delta;
-    if (target < 0 || target >= pihak.length) return;
-    const next = [...pihak];
-    [next[index], next[target]] = [next[target], next[index]];
-    setPendingOrder(next);
+    setPihak((list) => {
+      const target = index + delta;
+      if (target < 0 || target >= list.length) return list;
+      const next = [...list];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
   };
 
   const requestEktpReorder = (partyId: string, fromId: number, toId: number) => {
     setDraggingEktp(null);
     setDragOverEktp(null);
     if (!fromId || !toId || fromId === toId) return;
-    const party = pihak.find((x) => x.id === partyId);
-    if (!party) return;
-    const fromIndex = party.ektp.findIndex((e) => e.id === fromId);
-    const toIndex = party.ektp.findIndex((e) => e.id === toId);
-    if (fromIndex < 0 || toIndex < 0) return;
-    const items = [...party.ektp];
-    const [moved] = items.splice(fromIndex, 1);
-    items.splice(toIndex, 0, moved);
-    setPendingEktpOrder({ partyId, items });
+    setPihak((list) =>
+      list.map((party) => {
+        if (party.id !== partyId) return party;
+        const fromIndex = party.ektp.findIndex((e) => e.id === fromId);
+        const toIndex = party.ektp.findIndex((e) => e.id === toId);
+        if (fromIndex < 0 || toIndex < 0) return party;
+        const items = [...party.ektp];
+        const [moved] = items.splice(fromIndex, 1);
+        items.splice(toIndex, 0, moved);
+        return { ...party, ektp: items };
+      })
+    );
   };
 
   const moveEktp = (partyId: string, index: number, delta: number) => {
-    const party = pihak.find((x) => x.id === partyId);
-    if (!party) return;
-    const target = index + delta;
-    if (target < 0 || target >= party.ektp.length) return;
-    const items = [...party.ektp];
-    [items[index], items[target]] = [items[target], items[index]];
-    setPendingEktpOrder({ partyId, items });
-  };
-
-  const applyEktpOrder = () => {
-    if (!pendingEktpOrder) return;
     setPihak((list) =>
-      list.map((x) =>
-        x.id === pendingEktpOrder.partyId
-          ? { ...x, ektp: pendingEktpOrder.items }
-          : x
-      )
+      list.map((party) => {
+        if (party.id !== partyId) return party;
+        const target = index + delta;
+        if (target < 0 || target >= party.ektp.length) return party;
+        const items = [...party.ektp];
+        [items[index], items[target]] = [items[target], items[index]];
+        return { ...party, ektp: items };
+      })
     );
-    toast.success("Urutan e-KTP diperbarui");
-    setPendingEktpOrder(null);
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!saving) onOpenChange(next);
+      }}
+    >
       <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Edit Transaksi</DialogTitle>
@@ -568,7 +607,8 @@ export function TransaksiEditDialog({
               <p className="text-[12px] font-semibold tracking-wider text-muted-foreground uppercase">Pihak</p>
               <p className="text-[10.5px] text-muted-foreground">
                 Geser ikon <GripVertical className="inline size-3 align-text-bottom" /> atau
-                gunakan tombol ▲▼ untuk mengubah urutan.
+                gunakan tombol ▲▼ untuk mengubah urutan. Urutan tersimpan saat
+                Simpan Perubahan ditekan.
               </p>
             </div>
             {pihak.map((p, index) => (
@@ -663,10 +703,15 @@ export function TransaksiEditDialog({
                             );
                           }}
                         >
-                          <SelectTrigger className="h-7 border-0 px-1 text-[12px] shadow-none">
-                            <SelectValue />
+                          <SelectTrigger
+                            className="h-7 w-auto min-w-32 border-0 px-1 text-[12px] shadow-none"
+                            aria-label={roleItem.sebutan || roleItem.role}
+                          >
+                            <span className="truncate">
+                              {roleItem.sebutan || roleItem.role}
+                            </span>
                           </SelectTrigger>
-                          <SelectContent>
+                          <SelectContent position="popper" align="start">
                             {pihakRoles.map((r) => (
                               <SelectItem key={r.id} value={r.role}>
                                 {r.role} — {r.sebutan}
@@ -706,7 +751,10 @@ export function TransaksiEditDialog({
                       type="button"
                       size="sm"
                       variant="outline"
-                      onClick={() => setEktpForPihak(ektpForPihak === p.id ? null : p.id)}
+                      onClick={() => {
+                        setEktpForPihak(ektpForPihak === p.id ? null : p.id);
+                        setEktpActiveIndex(-1);
+                      }}
                     >
                       <Plus className="size-3.5" /> Pilih e-KTP
                     </Button>
@@ -742,7 +790,7 @@ export function TransaksiEditDialog({
                     <SelectTrigger className="h-8 text-[12px]">
                       <SelectValue placeholder="Tanpa induk" />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent position="popper" align="start">
                       <SelectItem value="none">Tanpa induk</SelectItem>
                       {pihak
                         .filter(
@@ -890,18 +938,30 @@ export function TransaksiEditDialog({
                       <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                       <Input
                         value={ektpSearch}
-                        onChange={(e) => setEktpSearch(e.target.value)}
+                        onChange={(e) => {
+                          setEktpSearch(e.target.value);
+                          setEktpActiveIndex(-1);
+                        }}
+                        onKeyDown={(e) => handleEktpKeyDown(e, p.id)}
                         placeholder="Cari NIK / nama..."
                         className="h-8 pl-8 text-[12.5px]"
                       />
                     </div>
-                    <div className="mt-1.5 max-h-40 space-y-1 overflow-y-auto">
-                      {ektpResults.map((e) => (
+                    <div
+                      ref={ektpListRef}
+                      className="mt-1.5 max-h-40 space-y-1 overflow-y-auto"
+                    >
+                      {ektpResults.map((e, index) => (
                         <button
                           type="button"
                           key={e.id}
+                          data-ektp-index={index}
                           onClick={() => addEktp(p.id, e)}
-                          className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left hover:bg-accent"
+                          onMouseEnter={() => setEktpActiveIndex(index)}
+                          className={cn(
+                            "flex w-full items-center justify-between rounded px-2 py-1.5 text-left hover:bg-accent",
+                            index === ektpActiveIndex ? "bg-accent" : ""
+                          )}
                         >
                           <span>
                             <span className="block text-[12.5px] font-medium">{e.nama}</span>
@@ -1330,105 +1390,25 @@ export function TransaksiEditDialog({
           </Tabs>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
             Batal
           </Button>
           <Button onClick={handleSave} disabled={saving}>
-            {saving ? "Menyimpan..." : "Simpan Perubahan"}
+            {saving ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                Menyimpan...
+              </>
+            ) : (
+              "Simpan Perubahan"
+            )}
           </Button>
         </DialogFooter>
 
-        <AlertDialog
-          open={pendingOrder !== null}
-          onOpenChange={(o) => !o && setPendingOrder(null)}
-        >
-          <AlertDialogContent className="sm:max-w-md">
-            <AlertDialogHeader>
-              <AlertDialogTitle>Ubah urutan pihak?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Urutan baru akan dipakai sebagai urutan pihak pada transaksi dan
-                dokumen. Perubahan tersimpan setelah tombol Simpan Perubahan.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border bg-muted/30 p-2">
-              {pendingOrder?.map((p, index) => (
-                <div key={p.id} className="flex gap-2 rounded-md bg-background px-2 py-1.5">
-                  <span className="w-4 shrink-0 text-right text-[11.5px] text-muted-foreground">
-                    {index + 1}.
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-[12px] font-medium">
-                      {p.roles.map((r) => r.role).join(" / ") || "-"}
-                    </p>
-                    <p className="truncate text-[11px] text-muted-foreground">
-                      {p.ektp.map((e) => e.nama).join(", ") || "Belum ada e-KTP"}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <AlertDialogFooter>
-              <AlertDialogCancel onClick={() => setPendingOrder(null)}>
-                Batal
-              </AlertDialogCancel>
-              <AlertDialogAction
-                onClick={(e) => {
-                  e.preventDefault();
-                  if (pendingOrder) {
-                    setPihak(pendingOrder);
-                    toast.success("Urutan pihak diperbarui");
-                  }
-                  setPendingOrder(null);
-                }}
-              >
-                Ya, Terapkan
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-
-        <AlertDialog
-          open={pendingEktpOrder !== null}
-          onOpenChange={(o) => !o && setPendingEktpOrder(null)}
-        >
-          <AlertDialogContent className="sm:max-w-md">
-            <AlertDialogHeader>
-              <AlertDialogTitle>Ubah urutan e-KTP?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Urutan e-KTP menentukan urutan nama pada pihak ini, termasuk pada
-                dokumen. Perubahan tersimpan setelah tombol Simpan Perubahan.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border bg-muted/30 p-2">
-              {pendingEktpOrder?.items.map((e, index) => (
-                <div key={e.id} className="flex gap-2 rounded-md bg-background px-2 py-1.5">
-                  <span className="w-4 shrink-0 text-right text-[11.5px] text-muted-foreground">
-                    {index + 1}.
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-[12px] font-medium">{e.nama}</p>
-                    <p className="truncate font-mono text-[11px] text-muted-foreground">
-                      {e.nik || "-"}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <AlertDialogFooter>
-              <AlertDialogCancel onClick={() => setPendingEktpOrder(null)}>
-                Batal
-              </AlertDialogCancel>
-              <AlertDialogAction
-                onClick={(e) => {
-                  e.preventDefault();
-                  applyEktpOrder();
-                }}
-              >
-                Ya, Terapkan
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <SavingOverlay
+          show={saving}
+          description="Mohon tunggu, data transaksi sedang diperbarui"
+        />
       </DialogContent>
     </Dialog>
   );
