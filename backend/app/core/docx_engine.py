@@ -914,6 +914,22 @@ def _expand_same_paragraph_blocks(paragraph: Any, context: Dict[str, Any]) -> bo
 
 
 _ESCAPE_SYMBOL_RE = re.compile(r"\{\{\s*\\[nt]\s*\}\}|\\[nt]")
+_BLOCK_TAG_FIX_RE = re.compile(r"\{\{\s*([#/])\s+(if|each|with)\b", re.IGNORECASE)
+
+
+def _normalize_block_tags_in_paragraph(paragraph: Any) -> bool:
+    """Ubah `{{# if}}` / `{{/ if}}` menjadi `{{#if}}` / `{{/if}}` di DOCX."""
+    text = _paragraph_text(paragraph)
+    if "{{" not in text:
+        return False
+    changed = False
+    for match in reversed(list(_BLOCK_TAG_FIX_RE.finditer(text))):
+        replacement = "{{" + match.group(1) + match.group(2)
+        if replacement == match.group(0):
+            continue
+        if _replace_text_range(paragraph, match.start(), match.end(), replacement):
+            changed = True
+    return changed
 
 
 def _decode_paragraph_symbols(paragraph: Any) -> bool:
@@ -998,6 +1014,9 @@ def _patch_xml_text(xml_bytes: bytes, context: Dict[str, Any]) -> bytes:
     """Ganti placeholder pada seluruh `<w:t>` di satu bagian XML DOCX."""
     root = etree.fromstring(xml_bytes)
     original = etree.tostring(root)
+    # Normalisasi penulisan tag blok (`{{# if}}` -> `{{#if}}`) sebelum ekspansi.
+    for paragraph in root.iter(TAG_P):
+        _normalize_block_tags_in_paragraph(paragraph)
     for _ in range(3):
         before = etree.tostring(root)
         _expand_with_blocks(root, context)

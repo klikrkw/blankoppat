@@ -243,7 +243,8 @@ function evalArg(
   if (a.startsWith("{{")) {
     return evalExpr(a.slice(2, -2).trim(), ctx);
   }
-  return resolvePath(ctx, a);
+  // Dukung pemanggilan function bersarang, mis. alamat_pihak(pejabat('kepala_desa')).
+  return evalExpr(a, ctx);
 }
 
 function lookupSection(
@@ -1065,16 +1066,28 @@ const FUNCTIONS = {
       if (v && typeof v === "object") return (v as Record<string, unknown>)[key];
       return undefined;
     };
+    const wilayah =
+      v && typeof v === "object" && isRecord((v as Record<string, unknown>).wilayah)
+        ? ((v as Record<string, unknown>).wilayah as Record<string, unknown>)
+        : {};
     const parts: string[] = [];
     const alamat = String(get("alamat") ?? "").trim();
     if (alamat) parts.push(alamat);
     const rt = String(get("rt") ?? "").trim();
     const rw = String(get("rw") ?? "").trim();
     if (rt || rw) parts.push(`RT ${rt}/RW ${rw}`);
-    const kel = String(get("kelurahan") ?? "").trim();
-    if (kel) parts.push(`Kel. ${kel}`);
-    const kec = String(get("kecamatan") ?? "").trim();
-    if (kec) parts.push(`Kec. ${kec}`);
+    const kelurahan = String(
+      get("kelurahan") ?? wilayah.kelurahan ?? ""
+    ).trim();
+    const desa = String(get("desa") ?? wilayah.desa ?? "").trim();
+    if (kelurahan) {
+      parts.push(`Kel. ${kelurahan}`);
+    } else if (desa) {
+      const tipe = String(get("tipe_desa") ?? wilayah.tipe_desa ?? "").trim();
+      parts.push(`${tipe.toLowerCase().startsWith("kel") ? "Kel." : "Desa"} ${desa}`);
+    }
+    const kecamatan = String(get("kecamatan") ?? wilayah.kecamatan ?? "").trim();
+    if (kecamatan) parts.push(`Kec. ${kecamatan}`);
     return parts.join(", ");
   },
   sebutan: (jk: unknown, status?: unknown) => {
@@ -1321,8 +1334,43 @@ function splitElse(body: string): [string, string | null] {
   return [body, null];
 }
 
+const BLOCK_TAG_NAME_RE =
+  /^(?:#?if\b|\/if\b|endif\b|#?each\b|\/each\b|endeach\b|#?with\b|\/with\b|endwith\b|else\b)/i;
+const TAG_TOKEN_RE = /\{\{(?:(?!\}\})[\s\S])*?\}\}/g;
+
+/** Samakan penulisan tag blok: `{{# if}}` -> `{{#if}}`, `{{/ if}}` -> `{{/if}}`. */
+function normalizeBlockTags(text: string): string {
+  return text
+    .replace(/\{\{\s*([#/])\s+(if|each|with)\b/gi, "{{$1$2")
+    .replace(/\{\{\s*else\s+if\b/gi, "{{else if");
+}
+
+/** Hilangkan baris kosong yang isinya hanya tag blok (#if, /if, else, dll.). */
+function compactBlockLines(text: string): string {
+  const lines = text.split("\n");
+  let out = "";
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const stripped = line.trim();
+    if (stripped) {
+      const tags = stripped.match(TAG_TOKEN_RE) ?? [];
+      const remainder = stripped.replace(TAG_TOKEN_RE, "").trim();
+      if (
+        tags.length > 0 &&
+        !remainder &&
+        tags.some((tag) => BLOCK_TAG_NAME_RE.test(tag.slice(2, -2).trim()))
+      ) {
+        out += tags.join("");
+        continue;
+      }
+    }
+    out += line + (i < lines.length - 1 ? "\n" : "");
+  }
+  return out;
+}
+
 function renderBlocks(text: string, ctx: Record<string, unknown>): string {
-  let out = text;
+  let out = compactBlockLines(normalizeBlockTags(text));
   for (let i = 0; i < 200; i++) {
     const mIf = /\{\{\s*#?if\s+(.+?)\s*\}\}/.exec(out);
     const mEach = /\{\{\s*#?each\s+([\w.[\]]+)(?:\s+as\s+(\w+))?(?:\s+where\s+(.+?))?\s*\}\}/.exec(out);

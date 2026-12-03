@@ -50,9 +50,18 @@ def _sebutan(jenis_kelamin: Any, status_perkawinan: Any = "") -> str:
 
 
 def _alamat_pihak(ektp: Any) -> str:
-    """Format alamat pihak: alamat, RT/RW, kelurahan, kecamatan."""
+    """Format alamat pihak: alamat, RT/RW, desa/kelurahan, kecamatan.
+
+    Mendukung field datar (`desa`, `kecamatan`) maupun bertingkat
+    (`wilayah.desa`, `wilayah.kecamatan`). Jika tidak ada data alamat
+    sama sekali, kembalikan string kosong.
+    """
     if not isinstance(ektp, dict):
         return ""
+    wilayah = ektp.get("wilayah")
+    if not isinstance(wilayah, dict):
+        wilayah = {}
+
     parts = []
     alamat = str(ektp.get("alamat") or "").strip()
     if alamat:
@@ -61,12 +70,20 @@ def _alamat_pihak(ektp: Any) -> str:
     rw = str(ektp.get("rw") or "").strip()
     if rt or rw:
         parts.append(f"RT {rt}/RW {rw}")
-    kel = str(ektp.get("kelurahan") or "").strip()
-    if kel:
-        parts.append(f"Kel. {kel}")
-    kec = str(ektp.get("kecamatan") or "").strip()
-    if kec:
-        parts.append(f"Kec. {kec}")
+
+    kelurahan = str(ektp.get("kelurahan") or wilayah.get("kelurahan") or "").strip()
+    desa = str(ektp.get("desa") or wilayah.get("desa") or "").strip()
+    if kelurahan:
+        parts.append(f"Kel. {kelurahan}")
+    elif desa:
+        tipe = str(ektp.get("tipe_desa") or wilayah.get("tipe_desa") or "").strip()
+        prefix = "Kel." if tipe.lower().startswith("kel") else "Desa"
+        parts.append(f"{prefix} {desa}")
+
+    kecamatan = str(ektp.get("kecamatan") or wilayah.get("kecamatan") or "").strip()
+    if kecamatan:
+        parts.append(f"Kec. {kecamatan}")
+
     return ", ".join(parts)
 
 

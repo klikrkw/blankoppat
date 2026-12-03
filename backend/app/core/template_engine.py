@@ -241,9 +241,55 @@ def decode_template_symbols(value: str) -> str:
     return value.replace("\\n", "\n").replace("\\t", "\t")
 
 
+_BLOCK_TAG_NAME_RE = re.compile(
+    r"^(?:#?if\b|/if\b|endif\b|#?each\b|/each\b|endeach\b|#?with\b|/with\b|endwith\b|else\b)",
+    re.IGNORECASE,
+)
+_BLOCK_TAG_FIX_RE = re.compile(r"\{\{\s*([#/])\s+(if|each|with)\b", re.IGNORECASE)
+_TAG_TOKEN_RE = re.compile(r"\{\{(?:(?!\}\})[\s\S])*?\}\}")
+
+
+def normalize_block_tags(text: str) -> str:
+    """Samakan penulisan tag blok: `{{# if}}` -> `{{#if}}`, `{{/ if}}` -> `{{/if}}`."""
+    text = _BLOCK_TAG_FIX_RE.sub(lambda m: "{{" + m.group(1) + m.group(2), text)
+    return re.sub(r"\{\{\s*else\s+if\b", "{{else if", text, flags=re.IGNORECASE)
+
+
+def compact_block_lines(text: str) -> str:
+    """Hilangkan baris kosong yang isinya hanya tag blok (#if, /if, else, dll.).
+
+    Tag tetap dipertahankan agar diproses, tetapi baris baru setelah tag
+    dibuang supaya hasil render tidak menyisakan baris kosong.
+    """
+    result: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        line_end = text.find("\n", i)
+        has_newline = line_end != -1
+        if not has_newline:
+            line_end = n
+        line = text[i:line_end]
+        stripped = line.strip()
+        if stripped:
+            tags = _TAG_TOKEN_RE.findall(stripped)
+            remainder = _TAG_TOKEN_RE.sub("", stripped).strip()
+            if tags and not remainder and any(
+                _BLOCK_TAG_NAME_RE.match(tag[2:-2].strip()) for tag in tags
+            ):
+                result.append("".join(tags))
+                i = line_end + (1 if has_newline else 0)
+                continue
+        result.append(line + ("\n" if has_newline else ""))
+        i = line_end + (1 if has_newline else 0)
+    return "".join(result)
+
+
 def render_text(template: str, context: Dict[str, Any]) -> str:
     """Render teks template menjadi teks final."""
     out = decode_template_symbols(template)
+    out = normalize_block_tags(out)
+    out = compact_block_lines(out)
 
     # Blok diproses dari yang paling awal (outermost) agar konteks benar
     # untuk blok bersarang: #with, #if, dan #each.
