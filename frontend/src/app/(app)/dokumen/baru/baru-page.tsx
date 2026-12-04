@@ -16,6 +16,7 @@ import {
   Trash2,
   UserRound,
   Loader2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -156,10 +157,22 @@ export default function DokumenBaruPage() {
 
   const [collection, setCollection] = useState<SuratCollectionItem[]>([]);
   const [selectedSurat, setSelectedSurat] = useState<string[]>([]);
+  const [suratSearch, setSuratSearch] = useState("");
   const [contentByTemplate, setContentByTemplate] = useState<Record<number, string>>({});
+
+  const filteredCollection = useMemo(() => {
+    const q = suratSearch.trim().toLowerCase();
+    if (!q) return collection;
+    return collection.filter((s) =>
+      `${s.nama_surat} ${s.jenis_surat ?? ""} ${s.keterangan ?? ""} ${s.template?.name ?? ""}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [collection, suratSearch]);
 
   const [generating, setGenerating] = useState(false);
   const [generated, setGenerated] = useState<GeneratedDoc[]>([]);
+  const [generatedTxId, setGeneratedTxId] = useState<string | null>(null);
 
   useEffect(() => {
     api.nextTransaksiNumber().then((nomor) => {
@@ -246,6 +259,7 @@ export default function DokumenBaruPage() {
     setCollection([]);
     setContentByTemplate({});
     setGenerated([]);
+    setGeneratedTxId(null);
     setGenerating(false);
 
     const defaults: Record<string, unknown> = {};
@@ -294,6 +308,7 @@ export default function DokumenBaruPage() {
     if (jenisId === null) return;
     api.getSuratCollection(jenisId).then((c) => {
       setCollection(c);
+      setSuratSearch("");
       // Surat wajib, default terpilih, atau template berstatus active otomatis dipilih.
       setSelectedSurat(
         c
@@ -800,6 +815,7 @@ export default function DokumenBaruPage() {
         title: d.title,
       }));
       setGenerated(created);
+      setGeneratedTxId(createdTx.id);
       if (created.length > 0) {
         try {
           const blob = await api.downloadDocument(created[0].id);
@@ -1612,8 +1628,42 @@ export default function DokumenBaruPage() {
               description="Admin belum mengonfigurasi surat untuk jenis transaksi ini."
             />
           ) : (
+            <>
+              <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="relative w-full max-w-md">
+                  <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={suratSearch}
+                    onChange={(e) => setSuratSearch(e.target.value)}
+                    placeholder="Cari nama surat atau template..."
+                    className="pr-9 pl-9"
+                  />
+                  {suratSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setSuratSearch("")}
+                      className="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+                      aria-label="Hapus pencarian surat"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  )}
+                </div>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground sm:ml-auto">
+                  {selectedSurat.length} dipilih dari {collection.length}
+                </span>
+              </div>
+              {filteredCollection.length === 0 ? (
+                <div className="rounded-xl border border-dashed px-4 py-10 text-center">
+                  <Search className="mx-auto size-5 text-muted-foreground" />
+                  <p className="mt-2 text-[13px] font-medium">Surat tidak ditemukan</p>
+                  <p className="text-[11.5px] text-muted-foreground">
+                    Tidak ada surat yang cocok dengan “{suratSearch.trim()}”.
+                  </p>
+                </div>
+              ) : (
             <div className="space-y-3">
-              {collection.map((s) => {
+              {filteredCollection.map((s) => {
                 const checked = selectedSurat.includes(s.id);
                 return (
                   <label
@@ -1656,6 +1706,8 @@ export default function DokumenBaruPage() {
                 );
               })}
             </div>
+              )}
+            </>
           )}
         </div>
       )}
@@ -1796,7 +1848,7 @@ export default function DokumenBaruPage() {
           </Button>
         ) : generated.length > 0 ? (
           <Button asChild>
-            <Link href="/dokumen">
+            <Link href={generatedTxId ? `/dokumen?tx=${generatedTxId}` : "/dokumen"}>
               <CheckCircle2 className="size-4" /> Lihat Dokumen
             </Link>
           </Button>

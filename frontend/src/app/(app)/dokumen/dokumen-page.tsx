@@ -45,18 +45,20 @@ export default function DokumenPage() {
 }
 
 function DokumenPageContent() {
+  const searchParams = useSearchParams();
+  const txFilter = searchParams.get("tx") ?? "";
   const [docs, setDocs] = useState<DocumentItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
-  const [transaksiFilter, setTransaksiFilter] = useState("");
+  // Filter transaksi langsung dari URL (?tx=...) agar hanya dokumen milik
+  // transaksi tersebut yang dimuat dan ditampilkan.
+  const [transaksiFilter, setTransaksiFilter] = useState(txFilter);
   const [deleteTarget, setDeleteTarget] = useState<DocumentItem | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const pageSize = 10;
-  const searchParams = useSearchParams();
-  const txFilter = searchParams.get("tx") ?? "";
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -72,11 +74,10 @@ function DokumenPageContent() {
 
   const filtered = useMemo(
     () =>
-      docs.filter((d) => {
-        const matchTx = !txFilter || d.transaction_id === txFilter;
-        return matchTx;
-      }),
-    [docs, txFilter]
+      docs.filter(
+        (d) => !transaksiFilter || d.transaction_id === transaksiFilter
+      ),
+    [docs, transaksiFilter]
   );
 
   const handleDownload = async (doc: DocumentItem) => {

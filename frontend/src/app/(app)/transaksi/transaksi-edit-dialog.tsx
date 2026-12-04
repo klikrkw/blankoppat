@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   ChevronDown,
   ChevronUp,
   GripVertical,
   Loader2,
+  Pencil,
   Plus,
   Search,
   Trash2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -41,6 +43,10 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SavingOverlay } from "@/components/saving-overlay";
+import {
+  ObyekFormDialog,
+  type ObyekWithRelations,
+} from "@/components/obyek-form-dialog";
 import { cn } from "@/lib/utils";
 import type { CustomField, CustomFieldGroup, EktpRecord, Item, JenisTransaksi, PihakRoleItem, SuratCollectionItem, Transaksi, Uraian, Pejabat } from "@/lib/types";
 
@@ -86,6 +92,8 @@ export function TransaksiEditDialog({
   const [obyekList, setObyekList] = useState<ObyekOption[]>([]);
   const [obyekSearch, setObyekSearch] = useState("");
   const [selectedObyek, setSelectedObyek] = useState<ObyekOption | null>(null);
+  const [obyekDialogOpen, setObyekDialogOpen] = useState(false);
+  const [obyekEditData, setObyekEditData] = useState<ObyekWithRelations | null>(null);
   const [form, setForm] = useState({
     jenistransaksi_id: 0,
     nomor_transaksi: "",
@@ -104,6 +112,7 @@ export function TransaksiEditDialog({
   const [dragOverEktp, setDragOverEktp] = useState<number | null>(null);
   const [collection, setCollection] = useState<SuratCollectionItem[]>([]);
   const [selectedSurat, setSelectedSurat] = useState<string[]>([]);
+  const [suratSearch, setSuratSearch] = useState("");
   const [ektpSearch, setEktpSearch] = useState("");
   const [ektpResults, setEktpResults] = useState<EktpRecord[]>([]);
   const [ektpActiveIndex, setEktpActiveIndex] = useState(-1);
@@ -223,6 +232,7 @@ export function TransaksiEditDialog({
         }))
       );
       setSelectedSurat(d.surat_ids);
+      setSuratSearch("");
       setSections(
         (d.sections ?? []).map((sec) => ({
           item_id: sec.item_id,
@@ -252,6 +262,41 @@ export function TransaksiEditDialog({
   }, [ektpSearch]);
 
   const objectWilayahId = selectedObyek?.wilayah_id ?? null;
+
+  const filteredSurat = useMemo(() => {
+    const q = suratSearch.trim().toLowerCase();
+    if (!q) return collection;
+    return collection.filter((s) =>
+      `${s.nama_surat} ${s.template?.name ?? ""}`.toLowerCase().includes(q)
+    );
+  }, [collection, suratSearch]);
+
+  const toObyekOption = (o: ObyekWithRelations): ObyekOption => ({
+    id: o.id,
+    nomor_hak: o.nomor_hak,
+    atas_nama: o.atas_nama,
+    nama_jenishak: o.jenishak?.nama_jenishak ?? "-",
+    luas_tanah: o.luas_tanah,
+    wilayah_id: o.wilayah_id ?? null,
+    desa: o.wilayah?.desa ?? o.desa ?? "-",
+    kecamatan: o.wilayah?.kecamatan ?? o.kecamatan ?? "-",
+    kabupaten: o.wilayah?.kabupaten ?? o.kabupaten ?? "-",
+  });
+
+  const handleEditObyek = async () => {
+    if (!selectedObyek) return;
+    try {
+      const full = await api.getObyek(selectedObyek.id);
+      if (!full) {
+        toast.error("Objek tanah tidak ditemukan");
+        return;
+      }
+      setObyekEditData(full as ObyekWithRelations);
+      setObyekDialogOpen(true);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal memuat objek tanah");
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -538,16 +583,29 @@ export function TransaksiEditDialog({
                       {selectedObyek.kabupaten}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    className="shrink-0 text-muted-foreground hover:text-destructive"
-                    onClick={() => {
-                      setSelectedObyek(null);
-                      setForm((f) => ({ ...f, obyek_id: null }));
-                    }}
-                  >
-                    ×
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      className="text-muted-foreground transition-colors hover:text-primary"
+                      onClick={handleEditObyek}
+                      title="Ubah objek tanah"
+                      aria-label="Ubah objek tanah"
+                    >
+                      <Pencil className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      className="text-muted-foreground transition-colors hover:text-destructive"
+                      onClick={() => {
+                        setSelectedObyek(null);
+                        setForm((f) => ({ ...f, obyek_id: null }));
+                      }}
+                      title="Kosongkan objek"
+                      aria-label="Kosongkan objek"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <>
@@ -1361,14 +1419,53 @@ export function TransaksiEditDialog({
             </TabsContent>
             <TabsContent value="surat" className="mt-0">
           <div className="space-y-2">
-            <p className="text-[12px] font-semibold tracking-wider text-muted-foreground uppercase">Surat</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[12px] font-semibold tracking-wider text-muted-foreground uppercase">Surat</p>
+              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+                {selectedSurat.length} dipilih dari {collection.length}
+              </span>
+            </div>
+            <div className="relative">
+              <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={suratSearch}
+                onChange={(e) => setSuratSearch(e.target.value)}
+                placeholder="Cari nama surat atau template..."
+                className="pr-9 pl-9"
+              />
+              {suratSearch && (
+                <button
+                  type="button"
+                  onClick={() => setSuratSearch("")}
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+                  aria-label="Hapus pencarian surat"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
+            </div>
             {collection.length === 0 && (
               <p className="text-[12.5px] text-muted-foreground">Belum ada surat pada jenis transaksi ini.</p>
             )}
-            {collection.map((s) => {
+            {collection.length > 0 && filteredSurat.length === 0 && (
+              <div className="rounded-lg border border-dashed px-4 py-8 text-center">
+                <Search className="mx-auto size-5 text-muted-foreground" />
+                <p className="mt-2 text-[12.5px] font-medium">Surat tidak ditemukan</p>
+                <p className="text-[11.5px] text-muted-foreground">
+                  Tidak ada surat yang cocok dengan “{suratSearch.trim()}”.
+                </p>
+              </div>
+            )}
+            {filteredSurat.map((s) => {
               const checked = selectedSurat.includes(s.id);
               return (
-                <label key={s.id} className="flex cursor-pointer items-center gap-2 rounded-lg border p-2.5">
+                <label
+                  key={s.id}
+                  className={cn(
+                    "flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 transition-colors hover:bg-muted/50",
+                    checked ? "border-primary/50 bg-primary/5" : ""
+                  )}
+                >
                   <Checkbox
                     checked={checked}
                     onCheckedChange={(c) =>
@@ -1377,9 +1474,9 @@ export function TransaksiEditDialog({
                       )
                     }
                   />
-                  <div>
-                    <p className="text-[13px] font-medium">{s.nama_surat}</p>
-                    <p className="text-[11.5px] text-muted-foreground">Template: {s.template?.name ?? "-"}</p>
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-medium">{s.nama_surat}</p>
+                    <p className="truncate text-[11.5px] text-muted-foreground">Template: {s.template?.name ?? "-"}</p>
                   </div>
                 </label>
               );
@@ -1408,6 +1505,23 @@ export function TransaksiEditDialog({
         <SavingOverlay
           show={saving}
           description="Mohon tunggu, data transaksi sedang diperbarui"
+        />
+
+        <ObyekFormDialog
+          open={obyekDialogOpen}
+          onOpenChange={setObyekDialogOpen}
+          obyek={obyekEditData}
+          onSaved={(saved) => {
+            api.getObyek(saved.id).then((full) => {
+              if (!full) return;
+              const opt = toObyekOption(full as ObyekWithRelations);
+              setSelectedObyek(opt);
+              setForm((f) => ({ ...f, obyek_id: opt.id }));
+              setObyekList((list) =>
+                list.map((x) => (x.id === opt.id ? opt : x))
+              );
+            });
+          }}
         />
       </DialogContent>
     </Dialog>
