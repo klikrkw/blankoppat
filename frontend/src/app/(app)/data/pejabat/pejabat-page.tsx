@@ -417,6 +417,9 @@ export default function PejabatPage() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13px] font-medium">{ektp.nama}</p>
                     <p className="font-mono text-[11px] text-muted-foreground">{ektp.nik}</p>
+                    <p className="truncate text-[11px] text-muted-foreground">
+                      {formatEktpAddress(ektp)}
+                    </p>
                   </div>
                   <Button
                     type="button"
