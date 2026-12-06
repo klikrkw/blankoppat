@@ -8,9 +8,14 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Copy,
   Download,
   FileText,
+  GripVertical,
   Lock,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -47,6 +52,7 @@ import {
 import { StatusBadge } from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
 import { ObyekFormDialog } from "@/components/obyek-form-dialog";
+import { EktpFormDialog } from "@/components/ektp-form-dialog";
 import { transaksiFormSchema, type TransaksiFormValues } from "@/lib/schemas";
 import {
   formatDate,
@@ -147,6 +153,13 @@ export default function DokumenBaruPage() {
   const [ektpSearch, setEktpSearch] = useState("");
   const [ektpResults, setEktpResults] = useState<EktpRecord[]>([]);
   const [ektpActiveIndex, setEktpActiveIndex] = useState(-1);
+  const [draggingEktp, setDraggingEktp] = useState<{
+    partyId: string;
+    ektpId: number;
+  } | null>(null);
+  const [dragOverEktp, setDragOverEktp] = useState<number | null>(null);
+  const [ektpAddOpen, setEktpAddOpen] = useState(false);
+  const [editingEktp, setEditingEktp] = useState<EktpRecord | null>(null);
   const ektpListRef = useRef<HTMLDivElement | null>(null);
   const [ektpForPihak, setEktpForPihak] = useState<string | null>(null);
 
@@ -732,6 +745,46 @@ export default function DokumenBaruPage() {
     setEktpActiveIndex(-1);
   };
 
+  const requestEktpReorder = (partyId: string, fromId: number, toId: number) => {
+    setDraggingEktp(null);
+    setDragOverEktp(null);
+    if (!fromId || !toId || fromId === toId) return;
+    setPihakList((list) =>
+      list.map((party) => {
+        if (party.id !== partyId) return party;
+        const fromIndex = party.ektp.findIndex((e) => e.id === fromId);
+        const toIndex = party.ektp.findIndex((e) => e.id === toId);
+        if (fromIndex < 0 || toIndex < 0) return party;
+        const items = [...party.ektp];
+        const [moved] = items.splice(fromIndex, 1);
+        items.splice(toIndex, 0, moved);
+        return { ...party, ektp: items };
+      })
+    );
+  };
+
+  const moveEktp = (partyId: string, index: number, delta: number) => {
+    setPihakList((list) =>
+      list.map((party) => {
+        if (party.id !== partyId) return party;
+        const target = index + delta;
+        if (target < 0 || target >= party.ektp.length) return party;
+        const items = [...party.ektp];
+        [items[index], items[target]] = [items[target], items[index]];
+        return { ...party, ektp: items };
+      })
+    );
+  };
+
+  const copyNik = async (nik: string) => {
+    try {
+      await navigator.clipboard.writeText(nik);
+      toast.success("NIK disalin", { description: nik });
+    } catch {
+      toast.error("Gagal menyalin NIK");
+    }
+  };
+
   const scrollEktpOptionIntoView = (index: number) => {
     requestAnimationFrame(() => {
       const el = ektpListRef.current?.querySelector<HTMLElement>(
@@ -1078,6 +1131,33 @@ export default function DokumenBaruPage() {
         }}
       />
 
+      <EktpFormDialog
+        open={ektpAddOpen}
+        onOpenChange={setEktpAddOpen}
+        defaultWilayahId={obyekDetail?.wilayah_id ?? obyekDetail?.wilayah?.id ?? null}
+        onSaved={(record) => {
+          if (ektpForPihak) addEktpToPihak(ektpForPihak, record);
+        }}
+      />
+
+      <EktpFormDialog
+        open={editingEktp !== null}
+        onOpenChange={(o) => {
+          if (!o) setEditingEktp(null);
+        }}
+        ektp={editingEktp}
+        defaultWilayahId={obyekDetail?.wilayah_id ?? obyekDetail?.wilayah?.id ?? null}
+        onSaved={(record) => {
+          setPihakList((list) =>
+            list.map((party) => ({
+              ...party,
+              ektp: party.ektp.map((x) => (x.id === record.id ? record : x)),
+            }))
+          );
+          setEditingEktp(null);
+        }}
+      />
+
       {/* STEP 3 — Pihak */}
       {step === 3 && (
         <div className="space-y-4">
@@ -1202,14 +1282,88 @@ export default function DokumenBaruPage() {
                 {p.ektp.length > 0 && (
                   <TooltipProvider delayDuration={150}>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      {p.ektp.map((e) => (
+                      {p.ektp.map((e, eIndex) => (
                         <Tooltip key={e.id}>
                           <TooltipTrigger asChild>
-                            <Badge
-                              variant="secondary"
-                              className="cursor-help gap-1.5 py-1"
+                            <span
+                              data-ektp-chip
+                              className={cn(
+                                "inline-flex cursor-help items-center gap-1 rounded-full bg-secondary px-1 py-0.5 text-xs font-medium whitespace-nowrap text-secondary-foreground",
+                                dragOverEktp === e.id &&
+                                  draggingEktp?.ektpId !== e.id
+                                  ? "ring-2 ring-primary/30"
+                                  : "",
+                                draggingEktp?.ektpId === e.id ? "opacity-60" : ""
+                              )}
+                              onDragOver={(ev) => {
+                                if (!draggingEktp || draggingEktp.partyId !== p.id) {
+                                  return;
+                                }
+                                ev.preventDefault();
+                                ev.dataTransfer.dropEffect = "move";
+                                if (dragOverEktp !== e.id) setDragOverEktp(e.id);
+                              }}
+                              onDragLeave={() =>
+                                setDragOverEktp((current) =>
+                                  current === e.id ? null : current
+                                )
+                              }
+                              onDrop={(ev) => {
+                                ev.preventDefault();
+                                const fromId =
+                                  Number(ev.dataTransfer.getData("text/plain")) ||
+                                  draggingEktp?.ektpId ||
+                                  0;
+                                requestEktpReorder(p.id, fromId, e.id);
+                              }}
                             >
+                              <button
+                                type="button"
+                                draggable
+                                className="cursor-grab text-muted-foreground hover:text-foreground active:cursor-grabbing"
+                                aria-label={`Geser ${e.nama}`}
+                                title="Geser untuk mengubah urutan e-KTP"
+                                onDragStart={(ev) => {
+                                  ev.dataTransfer.effectAllowed = "move";
+                                  ev.dataTransfer.setData("text/plain", String(e.id));
+                                  setDraggingEktp({ partyId: p.id, ektpId: e.id });
+                                  const chip = (ev.currentTarget as HTMLElement).closest(
+                                    "[data-ektp-chip]"
+                                  );
+                                  if (chip) {
+                                    ev.dataTransfer.setDragImage(chip as Element, 12, 12);
+                                  }
+                                }}
+                                onDragEnd={() => {
+                                  setDraggingEktp(null);
+                                  setDragOverEktp(null);
+                                }}
+                              >
+                                <GripVertical className="size-3" />
+                              </button>
                               {e.nama}
+                              <span className="flex flex-col">
+                                <button
+                                  type="button"
+                                  className="flex h-2.5 items-center justify-center rounded text-muted-foreground hover:text-foreground disabled:opacity-30"
+                                  aria-label={`Naikkan ${e.nama}`}
+                                  title="Naikkan"
+                                  disabled={eIndex === 0}
+                                  onClick={() => moveEktp(p.id, eIndex, -1)}
+                                >
+                                  <ChevronUp className="size-2.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="flex h-2.5 items-center justify-center rounded text-muted-foreground hover:text-foreground disabled:opacity-30"
+                                  aria-label={`Turunkan ${e.nama}`}
+                                  title="Turunkan"
+                                  disabled={eIndex === p.ektp.length - 1}
+                                  onClick={() => moveEktp(p.id, eIndex, 1)}
+                                >
+                                  <ChevronDown className="size-2.5" />
+                                </button>
+                              </span>
                               <button
                                 onClick={() =>
                                   setPihakList((list) =>
@@ -1228,16 +1382,31 @@ export default function DokumenBaruPage() {
                               >
                                 <Trash2 className="size-3" />
                               </button>
-                            </Badge>
+                            </span>
                           </TooltipTrigger>
                           <TooltipContent side="top" className="max-w-[280px]">
                             <div className="grid gap-0.5 text-left text-[11.5px] leading-relaxed">
                               <p className="text-[12px] font-semibold">{e.nama}</p>
                               <p>
                                 <span className="opacity-70">NIK</span>{" "}
-                                <span className="font-mono">{e.nik || "-"}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => copyNik(e.nik || "")}
+                                  className="inline-flex items-center gap-1 font-mono underline-offset-2 hover:underline"
+                                  title="Klik untuk menyalin NIK"
+                                >
+                                  {e.nik || "-"}
+                                  <Copy className="size-3 opacity-70" />
+                                </button>
                               </p>
                               <p className="opacity-90">{formatEktpAddress(e)}</p>
+                              <button
+                                type="button"
+                                onClick={() => setEditingEktp(e)}
+                                className="mt-1 inline-flex w-fit items-center gap-1 text-[11px] font-medium underline-offset-2 hover:underline"
+                              >
+                                <Pencil className="size-3" /> Edit e-KTP
+                              </button>
                             </div>
                           </TooltipContent>
                         </Tooltip>
@@ -1258,8 +1427,34 @@ export default function DokumenBaruPage() {
                         }}
                         onKeyDown={(e) => handleEktpKeyDown(e, p.id)}
                         placeholder="Cari NIK / nama..."
-                        className="h-8 pl-8 text-[12.5px]"
+                        className="h-8 pr-14 pl-8 text-[12.5px]"
                       />
+                      <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-0.5">
+                        {ektpSearch && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEktpSearch("");
+                              setEktpResults([]);
+                              setEktpActiveIndex(-1);
+                            }}
+                            className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            aria-label="Hapus pencarian e-KTP"
+                            title="Hapus pencarian"
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setEktpAddOpen(true)}
+                          className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                          aria-label="Tambah e-KTP baru"
+                          title="Tambah e-KTP baru"
+                        >
+                          <Plus className="size-4" />
+                        </button>
+                      </div>
                     </div>
                     <div
                       ref={ektpListRef}

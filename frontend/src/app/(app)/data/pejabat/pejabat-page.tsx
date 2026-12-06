@@ -1,6 +1,7 @@
 "use client";
 
 import { SavingOverlay } from "@/components/saving-overlay";
+import { EktpFormDialog } from "@/components/ektp-form-dialog";
 
 import { PaginationControls } from "@/components/pagination-controls";
 
@@ -84,6 +85,7 @@ export default function PejabatPage() {
   const [ektpSearch, setEktpSearch] = useState("");
   const [ektpResults, setEktpResults] = useState<EktpRecord[]>([]);
   const [ektpActiveIndex, setEktpActiveIndex] = useState(-1);
+  const [ektpAddOpen, setEktpAddOpen] = useState(false);
   const ektpListRef = useRef<HTMLDivElement | null>(null);
 
   const {
@@ -449,8 +451,34 @@ export default function PejabatPage() {
                         }}
                         onKeyDown={handleEktpKeyDown}
                         placeholder="Cari nama atau NIK..."
-                        className="pl-9"
+                        className="pr-14 pl-9"
                       />
+                      <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-0.5">
+                        {ektpSearch && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEktpSearch("");
+                              setEktpResults([]);
+                              setEktpActiveIndex(-1);
+                            }}
+                            className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            aria-label="Hapus pencarian e-KTP"
+                            title="Hapus pencarian"
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setEktpAddOpen(true)}
+                          className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                          aria-label="Tambah e-KTP baru"
+                          title="Tambah e-KTP baru"
+                        >
+                          <Plus className="size-4" />
+                        </button>
+                      </div>
                     </div>
                     <Button
                       type="button"
@@ -568,6 +596,12 @@ export default function PejabatPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <EktpFormDialog
+        open={ektpAddOpen}
+        onOpenChange={setEktpAddOpen}
+        onSaved={(record) => selectEktp(record)}
+      />
     </div>
   );
 }

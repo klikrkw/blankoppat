@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import {
   ChevronDown,
   ChevronUp,
+  Copy,
   GripVertical,
   Loader2,
   Pencil,
@@ -47,6 +48,7 @@ import {
   ObyekFormDialog,
   type ObyekWithRelations,
 } from "@/components/obyek-form-dialog";
+import { EktpFormDialog } from "@/components/ektp-form-dialog";
 import { cn } from "@/lib/utils";
 import type { CustomField, CustomFieldGroup, EktpRecord, Item, JenisTransaksi, PihakRoleItem, SuratCollectionItem, Transaksi, Uraian, Pejabat } from "@/lib/types";
 
@@ -116,6 +118,8 @@ export function TransaksiEditDialog({
   const [ektpSearch, setEktpSearch] = useState("");
   const [ektpResults, setEktpResults] = useState<EktpRecord[]>([]);
   const [ektpActiveIndex, setEktpActiveIndex] = useState(-1);
+  const [ektpAddOpen, setEktpAddOpen] = useState(false);
+  const [editingEktp, setEditingEktp] = useState<EktpRecord | null>(null);
   const ektpListRef = useRef<HTMLDivElement | null>(null);
   const [ektpForPihak, setEktpForPihak] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -324,6 +328,15 @@ export function TransaksiEditDialog({
     );
     setEktpForPihak(null);
     setEktpActiveIndex(-1);
+  };
+
+  const copyNik = async (nik: string) => {
+    try {
+      await navigator.clipboard.writeText(nik);
+      toast.success("NIK disalin", { description: nik });
+    } catch {
+      toast.error("Gagal menyalin NIK");
+    }
   };
 
   const scrollEktpOptionIntoView = (index: number) => {
@@ -980,9 +993,24 @@ export function TransaksiEditDialog({
                               <p className="text-[12px] font-semibold">{e.nama}</p>
                               <p>
                                 <span className="opacity-70">NIK</span>{" "}
-                                <span className="font-mono">{e.nik || "-"}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => copyNik(e.nik || "")}
+                                  className="inline-flex items-center gap-1 font-mono underline-offset-2 hover:underline"
+                                  title="Klik untuk menyalin NIK"
+                                >
+                                  {e.nik || "-"}
+                                  <Copy className="size-3 opacity-70" />
+                                </button>
                               </p>
                               <p className="opacity-90">{formatEktpAddress(e)}</p>
+                              <button
+                                type="button"
+                                onClick={() => setEditingEktp(e)}
+                                className="mt-1 inline-flex w-fit items-center gap-1 text-[11px] font-medium underline-offset-2 hover:underline"
+                              >
+                                <Pencil className="size-3" /> Edit e-KTP
+                              </button>
                             </div>
                           </TooltipContent>
                         </Tooltip>
@@ -1002,8 +1030,34 @@ export function TransaksiEditDialog({
                         }}
                         onKeyDown={(e) => handleEktpKeyDown(e, p.id)}
                         placeholder="Cari NIK / nama..."
-                        className="h-8 pl-8 text-[12.5px]"
+                        className="h-8 pr-14 pl-8 text-[12.5px]"
                       />
+                      <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-0.5">
+                        {ektpSearch && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEktpSearch("");
+                              setEktpResults([]);
+                              setEktpActiveIndex(-1);
+                            }}
+                            className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            aria-label="Hapus pencarian e-KTP"
+                            title="Hapus pencarian"
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setEktpAddOpen(true)}
+                          className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                          aria-label="Tambah e-KTP baru"
+                          title="Tambah e-KTP baru"
+                        >
+                          <Plus className="size-4" />
+                        </button>
+                      </div>
                     </div>
                     <div
                       ref={ektpListRef}
@@ -1521,6 +1575,32 @@ export function TransaksiEditDialog({
                 list.map((x) => (x.id === opt.id ? opt : x))
               );
             });
+          }}
+        />
+
+        <EktpFormDialog
+          open={ektpAddOpen}
+          onOpenChange={setEktpAddOpen}
+          defaultWilayahId={selectedObyek?.wilayah_id ?? null}
+          onSaved={(record) => {
+            if (ektpForPihak) addEktp(ektpForPihak, record);
+          }}
+        />
+
+        <EktpFormDialog
+          open={editingEktp !== null}
+          onOpenChange={(o) => {
+            if (!o) setEditingEktp(null);
+          }}
+          ektp={editingEktp}
+          onSaved={(record) => {
+            setPihak((list) =>
+              list.map((party) => ({
+                ...party,
+                ektp: party.ektp.map((x) => (x.id === record.id ? record : x)),
+              }))
+            );
+            setEditingEktp(null);
           }}
         />
       </DialogContent>

@@ -1238,7 +1238,7 @@ def create_ektp(
     session.add(e)
     session.commit()
     session.refresh(e)
-    return e
+    return serialize_ektp(e, session)
 
 
 @router.put("/ektp/{id}")
@@ -1268,7 +1268,8 @@ def update_ektp(
     e.pekerjaan = body.pekerjaan
     e.kewarganegaraan = body.kewarganegaraan
     session.commit()
-    return e
+    session.refresh(e)
+    return serialize_ektp(e, session)
 
 
 @router.delete("/ektp/{id}")
