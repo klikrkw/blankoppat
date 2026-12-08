@@ -43,7 +43,10 @@ const ektpSchema = z.object({
   alamat: z.string().min(1, "Alamat wajib diisi"),
   rt: z.string(),
   rw: z.string(),
-  wilayah_id: z.number().nullable(),
+  wilayah_id: z
+    .number({ message: "Wilayah wajib dipilih" })
+    .nullable()
+    .refine((value): boolean => value !== null, "Wilayah wajib dipilih"),
   agama: z.string(),
   status_perkawinan: z.enum(["BELUM KAWIN", "KAWIN", "CERAI HIDUP", "CERAI MATI"]),
   pekerjaan: z.string(),
@@ -413,7 +416,7 @@ export function EktpFormDialog({
             <Input {...register("rw")} />
           </div>
           <div className="col-span-2 space-y-1.5">
-            <Label>Wilayah</Label>
+            <Label>Wilayah *</Label>
             <Controller
               control={control}
               name="wilayah_id"
@@ -421,6 +424,11 @@ export function EktpFormDialog({
                 <WilayahSelect value={field.value} onChange={field.onChange} />
               )}
             />
+            {errors.wilayah_id && (
+              <p className="text-[11.5px] text-destructive">
+                {errors.wilayah_id.message}
+              </p>
+            )}
           </div>
           <DialogFooter className="col-span-2">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

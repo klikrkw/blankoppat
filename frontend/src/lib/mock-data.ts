@@ -9,7 +9,6 @@ import type {
   Invoice,
   JenisHak,
   JenisTransaksi,
-  Letak,
   Obyek,
   Payment,
   Pihak,
@@ -183,14 +182,6 @@ export const jenishak: JenisHak[] = [
   { id: 2, nama_jenishak: "Hak Guna Bangunan", singkatan: "HGB" },
   { id: 3, nama_jenishak: "Hak Pakai", singkatan: "HP" },
   { id: 4, nama_jenishak: "Hak Guna Usaha", singkatan: "HGU" },
-];
-
-export const letak: Letak[] = [
-  { id: 1, nama_desa: "Ngemplak Kidul", kecamatan: "Jepara" },
-  { id: 2, nama_desa: "Bapangan", kecamatan: "Jepara" },
-  { id: 3, nama_desa: "Panggang", kecamatan: "Jepara" },
-  { id: 4, nama_desa: "Pecangaan Kulon", kecamatan: "Pecangaan" },
-  { id: 5, nama_desa: "Ngabul", kecamatan: "Tahunan" },
 ];
 
 export const obyek: Obyek[] = [

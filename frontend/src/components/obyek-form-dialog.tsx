@@ -77,7 +77,10 @@ const obyekSchema = z.object({
   batas_timur: z.string(),
   batas_selatan: z.string(),
   batas_barat: z.string(),
-  wilayah_id: z.number().nullable(),
+  wilayah_id: z
+    .number({ message: "Wilayah wajib dipilih" })
+    .nullable()
+    .refine((value): boolean => value !== null, "Wilayah wajib dipilih"),
   edisi_id: z.number().nullable(),
 });
 
@@ -386,7 +389,7 @@ export function ObyekFormDialog({
             <Input type="date" {...register("tanggal_surat_ukur")} />
           </div>
           <div className="space-y-1.5">
-            <Label>Wilayah</Label>
+            <Label>Wilayah *</Label>
             <Controller
               control={control}
               name="wilayah_id"
@@ -394,6 +397,11 @@ export function ObyekFormDialog({
                 <WilayahSelect value={field.value} onChange={field.onChange} />
               )}
             />
+            {errors.wilayah_id && (
+              <p className="text-[11.5px] text-destructive">
+                {errors.wilayah_id.message}
+              </p>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label>Batas Utara</Label>

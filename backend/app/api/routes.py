@@ -46,7 +46,6 @@ from ..models import (
     JenisTransaksi,
     JenisTransaksiSurat,
     Section,
-    Letak,
     Obyek,
     Pekerjaan,
     Gelar,
@@ -1211,6 +1210,15 @@ async def scan_ektp(
     return {"success": True, "data": data, "raw": payload}
 
 
+def _validate_ektp_wilayah(session: Session, wilayah_id: Optional[int]) -> int:
+    """Wilayah wajib diisi pada data e-KTP dan harus ada di master wilayah."""
+    if wilayah_id is None:
+        raise HTTPException(status_code=400, detail="Wilayah wajib dipilih")
+    if session.get(Wilayah, wilayah_id) is None:
+        raise HTTPException(status_code=400, detail="Wilayah tidak ditemukan")
+    return wilayah_id
+
+
 @router.post("/ektp")
 def create_ektp(
     body: EktpCreate,
@@ -1220,6 +1228,7 @@ def create_ektp(
     duplicate = session.execute(select(Ektp).where(Ektp.nik == body.nik)).scalar_one_or_none()
     if duplicate:
         raise HTTPException(status_code=409, detail="NIK sudah terdaftar")
+    wilayah_id = _validate_ektp_wilayah(session, body.wilayah_id)
     e = Ektp(
         nik=body.nik,
         nama=body.nama,
@@ -1229,7 +1238,7 @@ def create_ektp(
         alamat=body.alamat,
         rt=body.rt,
         rw=body.rw,
-        wilayah_id=body.wilayah_id,
+        wilayah_id=wilayah_id,
         agama=body.agama,
         status_perkawinan=body.status_perkawinan,
         pekerjaan=body.pekerjaan,
@@ -1254,6 +1263,7 @@ def update_ektp(
     duplicate = session.execute(select(Ektp).where(Ektp.nik == body.nik, Ektp.id != id)).scalar_one_or_none()
     if duplicate:
         raise HTTPException(status_code=409, detail="NIK sudah terdaftar")
+    wilayah_id = _validate_ektp_wilayah(session, body.wilayah_id)
     e.nik = body.nik
     e.nama = body.nama
     e.tempat_lahir = body.tempat_lahir
@@ -1262,7 +1272,7 @@ def update_ektp(
     e.alamat = body.alamat
     e.rt = body.rt
     e.rw = body.rw
-    e.wilayah_id = body.wilayah_id
+    e.wilayah_id = wilayah_id
     e.agama = body.agama
     e.status_perkawinan = body.status_perkawinan
     e.pekerjaan = body.pekerjaan
@@ -1325,12 +1335,22 @@ def get_obyek(
     return serialize_obyek(ob, session)
 
 
+def _validate_obyek_wilayah(session: Session, wilayah_id: Optional[int]) -> int:
+    """Wilayah wajib diisi dan harus ada di master wilayah."""
+    if wilayah_id is None:
+        raise HTTPException(status_code=400, detail="Wilayah wajib dipilih")
+    if session.get(Wilayah, wilayah_id) is None:
+        raise HTTPException(status_code=400, detail="Wilayah tidak ditemukan")
+    return wilayah_id
+
+
 @router.post("/obyek")
 def create_obyek(
     body: ObyekCreate,
     session: Session = Depends(session_dep),
     user: dict = Depends(get_current_user),
 ):
+    wilayah_id = _validate_obyek_wilayah(session, body.wilayah_id)
     ob = Obyek(
         jenishak_id=body.jenishak_id,
         jenis_sertipikat=body.jenis_sertipikat,
@@ -1352,7 +1372,7 @@ def create_obyek(
         batas_timur=body.batas_timur,
         batas_selatan=body.batas_selatan,
         batas_barat=body.batas_barat,
-        wilayah_id=body.wilayah_id,
+        wilayah_id=wilayah_id,
         edisi_id=body.edisi_id,
     )
     session.add(ob)
@@ -1371,6 +1391,7 @@ def update_obyek(
     ob = session.get(Obyek, obyek_id)
     if ob is None:
         raise HTTPException(status_code=404, detail="Objek tidak ditemukan")
+    wilayah_id = _validate_obyek_wilayah(session, body.wilayah_id)
     ob.jenishak_id = body.jenishak_id
     ob.jenis_sertipikat = body.jenis_sertipikat
     ob.nomor_hak = body.nomor_hak
@@ -1389,7 +1410,7 @@ def update_obyek(
     ob.batas_timur = body.batas_timur
     ob.batas_selatan = body.batas_selatan
     ob.batas_barat = body.batas_barat
-    ob.wilayah_id = body.wilayah_id
+    ob.wilayah_id = wilayah_id
     ob.edisi_id = body.edisi_id
     session.commit()
     return serialize_obyek(ob, session)
@@ -1519,12 +1540,6 @@ def delete_jenishak(
     )
     session.commit()
     return {"success": True}
-
-
-@router.get("/letak")
-def list_letak(session: Session = Depends(session_dep), user: dict = Depends(get_current_user)):
-    rows = session.execute(select(Letak).order_by(Letak.id)).scalars().all()
-    return {"data": [{"id": r.id, "nama_desa": r.nama_desa, "kecamatan_id": r.kecamatan_id} for r in rows]}
 
 
 # ---------------------------------------------------------------------------

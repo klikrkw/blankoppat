@@ -585,14 +585,6 @@ class JenisHak(Base):
     singkatan = Column(String(10), default="")
 
 
-class Letak(Base):
-    __tablename__ = "letak"
-
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    nama_desa = Column(String(150), nullable=False)
-    kecamatan_id = Column(Integer, nullable=True)
-
-
 class Pekerjaan(Base):
     __tablename__ = "pekerjaan"
 

@@ -53,13 +53,6 @@ export interface JenisHak {
   singkatan: string;
 }
 
-export interface Letak {
-  id: number;
-  nama_desa: string;
-  kecamatan_id?: number | null;
-  kecamatan?: string;
-}
-
 export interface Edisi {
   id: number;
   nama_edisi: string;

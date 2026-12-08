@@ -237,11 +237,6 @@ export const api = {
     });
   },
 
-  async listLetak() {
-    await delay(80);
-    return (await apiFetch<{ data: { id: number; nama_desa: string; kecamatan_id?: number }[] }>("/api/v1/letak")).data;
-  },
-
   async listFunctions(): Promise<{
     custom: FunctionItem[];
     data: FunctionItem[];
