@@ -36,13 +36,32 @@ export function TransaksiSelect({
       const id = setTimeout(() => setSelected(null), 0);
       return () => clearTimeout(id);
     }
+    let cancelled = false;
     api
       .listTransaksi("", 1, 100)
       .then((r) => {
+        if (cancelled) return;
         const found = r.data.find((t) => t.id === value);
-        if (found) setSelected(found);
+        if (found) {
+          setSelected(found);
+          return;
+        }
+        // Transaksi di luar 100 data pertama: ambil langsung berdasarkan id.
+        return api
+          .getTransaksi(value)
+          .then((t) => {
+            if (!cancelled) setSelected(t as unknown as Transaksi);
+          })
+          .catch(() => {
+            if (!cancelled) setSelected(null);
+          });
       })
-      .catch(() => setSelected(null));
+      .catch(() => {
+        if (!cancelled) setSelected(null);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [value]);
 
   React.useEffect(() => {

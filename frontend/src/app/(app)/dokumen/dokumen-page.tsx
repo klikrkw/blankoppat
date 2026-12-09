@@ -4,7 +4,7 @@ import { PaginationControls } from "@/components/pagination-controls";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Download, FileText, Plus, Search, Trash2, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -46,30 +46,53 @@ export default function DokumenPage() {
 
 function DokumenPageContent() {
   const searchParams = useSearchParams();
-  const txFilter = searchParams.get("tx") ?? "";
+  const router = useRouter();
+  const pathname = usePathname();
+  // Filter transaksi dibaca langsung dari URL agar selalu sinkron dengan ?tx=...
+  const transaksiFilter = searchParams.get("tx") ?? "";
   const [docs, setDocs] = useState<DocumentItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
-  // Filter transaksi langsung dari URL (?tx=...) agar hanya dokumen milik
-  // transaksi tersebut yang dimuat dan ditampilkan.
-  const [transaksiFilter, setTransaksiFilter] = useState(txFilter);
   const [deleteTarget, setDeleteTarget] = useState<DocumentItem | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [loading, setLoading] = useState(true);
   const pageSize = 10;
 
+  const setTransaksiFilter = (value: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (value) params.set("tx", value);
+    else params.delete("tx");
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    setPage(1);
+  };
+
   useEffect(() => {
-    const t = setTimeout(() => {
-      api
-        .listDocuments(search, page, pageSize, status === "all" ? "" : status, transaksiFilter)
-        .then((r) => {
-          setDocs(r.data);
-          setTotal(r.total);
-        });
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const r = await api.listDocuments(
+          search,
+          page,
+          pageSize,
+          status === "all" ? "" : status,
+          transaksiFilter
+        );
+        if (cancelled) return;
+        setDocs(r.data);
+        setTotal(r.total);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     }, 250);
-    return () => clearTimeout(t);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [search, page, status, transaksiFilter, refresh]);
 
   const filtered = useMemo(
@@ -152,10 +175,40 @@ function DokumenPageContent() {
             <SelectItem value="archived">Archived</SelectItem>
           </SelectContent>
         </Select>
-        <TransaksiSelect value={transaksiFilter} onChange={(v) => { setTransaksiFilter(v); setPage(1); }} />
+        <TransaksiSelect value={transaksiFilter} onChange={setTransaksiFilter} />
       </div>
 
-      {filtered.length === 0 ? (
+      {loading ? (
+        <div className="space-y-3" role="status" aria-live="polite" aria-busy="true">
+          <div className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
+            <span className="relative flex size-4 items-center justify-center">
+              <span className="absolute inline-flex size-4 animate-ping rounded-full bg-primary/30" />
+              <span className="relative inline-flex size-2 rounded-full bg-primary" />
+            </span>
+            Memuat dokumen...
+          </div>
+          <Card className="overflow-hidden border shadow-none">
+            <div className="h-0.5 w-full bg-muted">
+              <div className="h-full w-1/3 animate-[loading-slide_1.1s_ease-in-out_infinite] rounded-full bg-primary" />
+            </div>
+            <CardContent className="p-0">
+              <div className="divide-y">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="flex items-center gap-3 px-4 py-4">
+                    <div className="size-9 animate-pulse rounded-lg bg-muted" />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="h-3 w-1/3 animate-pulse rounded bg-muted" />
+                      <div className="h-2.5 w-1/4 animate-pulse rounded bg-muted" />
+                    </div>
+                    <div className="hidden h-3 w-24 animate-pulse rounded bg-muted sm:block" />
+                    <div className="h-5 w-16 animate-pulse rounded-full bg-muted" />
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      ) : filtered.length === 0 ? (
         <EmptyState
           icon={FileText}
           title="Belum ada dokumen"
@@ -284,7 +337,7 @@ function DokumenPageContent() {
         </>
       )}
 
-      {filtered.length > 0 && (
+      {!loading && filtered.length > 0 && (
         <div className="mt-4 flex items-center justify-between text-[12.5px] text-muted-foreground">
           <span>
             Menampilkan {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} dari {total}

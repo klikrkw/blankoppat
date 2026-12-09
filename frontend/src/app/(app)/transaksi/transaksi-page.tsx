@@ -2,7 +2,7 @@
 
 import { PaginationControls } from "@/components/pagination-controls";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpDown,
@@ -67,6 +67,8 @@ export default function TransaksiPage() {
   const [txPage, setTxPage] = useState(1);
   const [txTotal, setTxTotal] = useState(0);
   const [txSort, setTxSort] = useState("tanggal:desc");
+  const [txLoading, setTxLoading] = useState(true);
+  const txReqRef = useRef(0);
   const txPageSize = 10;
 
   const refreshAvailable = (collection: SuratCollectionItem[], all: Surat[]) => {
@@ -74,20 +76,24 @@ export default function TransaksiPage() {
     setAvailableSurat(all.filter((s) => !ids.has(s.id)));
   };
 
-  const loadTransaksiList = () => {
+  const loadTransaksiList = async () => {
     const [sortBy, sortDir] = txSort.split(":");
-    return api
-      .listTransaksi(
+    const reqId = ++txReqRef.current;
+    setTxLoading(true);
+    try {
+      const r = await api.listTransaksi(
         txSearch,
         txPage,
         txPageSize,
         sortBy as "nomor" | "tanggal" | "jenis",
         sortDir as "asc" | "desc"
-      )
-      .then((r) => {
-        setTransaksiList(r.data);
-        setTxTotal(r.total);
-      });
+      );
+      if (reqId !== txReqRef.current) return;
+      setTransaksiList(r.data);
+      setTxTotal(r.total);
+    } finally {
+      if (reqId === txReqRef.current) setTxLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -479,23 +485,58 @@ export default function TransaksiPage() {
               </SelectContent>
             </Select>
           </div>
-          <DataGrid
-            items={transaksiList}
-            columns={txColumns}
-            emptyTitle="Belum ada transaksi"
-            emptyDescription="Buat transaksi melalui menu Dokumen Baru."
-          />
-          <div className="mt-4 flex items-center justify-between text-[12.5px] text-muted-foreground">
-            <span>
-              Menampilkan {(txPage - 1) * txPageSize + 1}–
-              {Math.min(txPage * txPageSize, txTotal)} dari {txTotal}
-            </span>
-            <PaginationControls
-              page={txPage}
-              totalPages={Math.max(1, Math.ceil(txTotal / txPageSize))}
-              onPageChange={setTxPage}
+          {txLoading ? (
+            <div className="space-y-3" role="status" aria-live="polite" aria-busy="true">
+              <div className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
+                <span className="relative flex size-4 items-center justify-center">
+                  <span className="absolute inline-flex size-4 animate-ping rounded-full bg-primary/30" />
+                  <span className="relative inline-flex size-2 rounded-full bg-primary" />
+                </span>
+                Memuat transaksi...
+              </div>
+              <Card className="overflow-hidden border shadow-none">
+                <div className="h-0.5 w-full bg-muted">
+                  <div className="h-full w-1/3 animate-[loading-slide_1.1s_ease-in-out_infinite] rounded-full bg-primary" />
+                </div>
+                <CardContent className="p-0">
+                  <div className="divide-y">
+                    {[0, 1, 2, 3].map((i) => (
+                      <div key={i} className="flex items-center gap-3 px-4 py-4">
+                        <div className="size-9 animate-pulse rounded-lg bg-muted" />
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <div className="h-3 w-1/4 animate-pulse rounded bg-muted" />
+                          <div className="h-2.5 w-1/5 animate-pulse rounded bg-muted" />
+                        </div>
+                        <div className="hidden h-3 w-28 animate-pulse rounded bg-muted sm:block" />
+                        <div className="h-5 w-16 animate-pulse rounded-full bg-muted" />
+                        <div className="hidden h-3 w-20 animate-pulse rounded bg-muted md:block" />
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          ) : (
+            <DataGrid
+              items={transaksiList}
+              columns={txColumns}
+              emptyTitle="Belum ada transaksi"
+              emptyDescription="Buat transaksi melalui menu Dokumen Baru."
             />
-          </div>
+          )}
+          {!txLoading && (
+            <div className="mt-4 flex items-center justify-between text-[12.5px] text-muted-foreground">
+              <span>
+                Menampilkan {(txPage - 1) * txPageSize + 1}–
+                {Math.min(txPage * txPageSize, txTotal)} dari {txTotal}
+              </span>
+              <PaginationControls
+                page={txPage}
+                totalPages={Math.max(1, Math.ceil(txTotal / txPageSize))}
+                onPageChange={setTxPage}
+              />
+            </div>
+          )}
         </TabsContent>
       </Tabs>
 
