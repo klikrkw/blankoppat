@@ -7,6 +7,8 @@ import Link from "next/link";
 import {
   ArrowUpDown,
   AlertTriangle,
+  Check,
+  ChevronDown,
   FileText,
   Loader2,
   Lock,
@@ -40,6 +42,12 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DataGrid, type Column } from "@/components/data-grid";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -50,6 +58,8 @@ import { cn } from "@/lib/utils";
 import { formatDateID } from "@/lib/format";
 import { TransaksiEditDialog } from "./transaksi-edit-dialog";
 import type { JenisTransaksi, Surat, SuratCollectionItem, Transaksi } from "@/lib/types";
+
+const TX_STATUSES = ["draft", "active", "completed", "archived"] as const;
 
 export default function TransaksiPage() {
   const [jenisList, setJenisList] = useState<JenisTransaksi[]>([]);
@@ -67,9 +77,26 @@ export default function TransaksiPage() {
   const [txPage, setTxPage] = useState(1);
   const [txTotal, setTxTotal] = useState(0);
   const [txSort, setTxSort] = useState("tanggal:desc");
+  const [txStatus, setTxStatus] = useState("draft");
   const [txLoading, setTxLoading] = useState(true);
   const txReqRef = useRef(0);
   const txPageSize = 10;
+
+  const handleStatusChange = async (
+    tx: Transaksi & { jenistransaksi?: { nama_jenistransaksi: string } },
+    status: string
+  ) => {
+    if (status === tx.status) return;
+    try {
+      await api.updateTransaksiStatus(tx.id, status);
+      toast.success("Status transaksi diperbarui", {
+        description: `${tx.nomor_transaksi} → ${status}`,
+      });
+      loadTransaksiList();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal memperbarui status");
+    }
+  };
 
   const refreshAvailable = (collection: SuratCollectionItem[], all: Surat[]) => {
     const ids = new Set(collection.map((x) => x.id));
@@ -86,7 +113,8 @@ export default function TransaksiPage() {
         txPage,
         txPageSize,
         sortBy as "nomor" | "tanggal" | "jenis",
-        sortDir as "asc" | "desc"
+        sortDir as "asc" | "desc",
+        txStatus === "all" ? "" : txStatus
       );
       if (reqId !== txReqRef.current) return;
       setTransaksiList(r.data);
@@ -105,7 +133,7 @@ export default function TransaksiPage() {
     const t = setTimeout(loadTransaksiList, 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [txSearch, txPage, txSort]);
+  }, [txSearch, txPage, txSort, txStatus]);
 
   useEffect(() => {
     if (selectedJenis === null) return;
@@ -212,7 +240,33 @@ export default function TransaksiPage() {
     {
       key: "status",
       label: "Status",
-      render: (r) => <StatusBadge status={r.status} />,
+      render: (r) => (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 rounded-md outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring/40"
+              aria-label="Ubah status transaksi"
+              title="Ubah status transaksi"
+            >
+              <StatusBadge status={r.status} />
+              <ChevronDown className="size-3.5 text-muted-foreground" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {TX_STATUSES.map((s) => (
+              <DropdownMenuItem
+                key={s}
+                onClick={() => handleStatusChange(r, s)}
+                className="gap-2"
+              >
+                <StatusBadge status={s} />
+                {r.status === s && <Check className="ml-auto size-3.5" />}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ),
     },
     {
       key: "actions",
@@ -465,6 +519,24 @@ export default function TransaksiPage() {
                 className="pl-9"
               />
             </div>
+            <Select
+              value={txStatus}
+              onValueChange={(v) => {
+                setTxStatus(v);
+                setTxPage(1);
+              }}
+            >
+              <SelectTrigger className="sm:w-40" aria-label="Filter status transaksi">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                <SelectItem value="draft">Draft</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="completed">Completed</SelectItem>
+                <SelectItem value="archived">Archived</SelectItem>
+                <SelectItem value="all">Semua Status</SelectItem>
+              </SelectContent>
+            </Select>
             <Select
               value={txSort}
               onValueChange={(v) => {

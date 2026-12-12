@@ -899,7 +899,8 @@ export const api = {
     page = 1,
     pageSize = 10,
     sort: "nomor" | "tanggal" | "jenis" = "tanggal",
-    order: "asc" | "desc" = "desc"
+    order: "asc" | "desc" = "desc",
+    status = ""
   ): Promise<{
     data: (Transaksi & { jenistransaksi?: { nama_jenistransaksi: string } })[];
     total: number;
@@ -913,7 +914,7 @@ export const api = {
       page: number;
       page_size: number;
     }>("/api/v1/transaksi", {
-      query: { search, page, page_size: pageSize, sort, order },
+      query: { search, page, page_size: pageSize, sort, order, status },
     });
   },
 
@@ -1013,6 +1014,17 @@ export const api = {
         custom_fields: input.custom_fields,
       },
     });
+  },
+
+  async updateTransaksiStatus(
+    id: string,
+    status: string
+  ): Promise<{ success: boolean; id: string; status: string }> {
+    await delay(150);
+    return apiFetch<{ success: boolean; id: string; status: string }>(
+      `/api/v1/transaksi/${id}/status`,
+      { method: "PATCH", json: { status } }
+    );
   },
 
   async createTransaksi(input: {

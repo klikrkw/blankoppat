@@ -2600,6 +2600,7 @@ def list_transaksi(
     page_size: int = Query(10, ge=1, le=100),
     sort: str = Query("tanggal"),
     order: str = Query("desc"),
+    status: str = Query(""),
     session: Session = Depends(session_dep),
     user: dict = Depends(get_current_user),
 ):
@@ -2609,6 +2610,8 @@ def list_transaksi(
         stmt = stmt.where(
             Transaksi.nomor_transaksi.like(like) | Transaksi.judul.like(like) | Transaksi.keterangan.like(like)
         )
+    if status.strip():
+        stmt = stmt.where(Transaksi.status == status.strip().lower())
     total = session.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
 
     sort_key = sort.strip().lower()
@@ -3126,6 +3129,47 @@ def update_transaksi(
         for stored in old_files:
             _delete_stored_file(stored)
     return _serialize_transaksi_detail(tx, session)
+
+
+class TransaksiStatusUpdate(BaseModel):
+    status: str
+
+
+TRANSACTION_STATUSES = {"draft", "active", "completed", "archived"}
+
+
+@router.patch("/transaksi/{tx_id}/status")
+def update_transaksi_status(
+    tx_id: str,
+    body: TransaksiStatusUpdate,
+    session: Session = Depends(session_dep),
+    user: dict = Depends(get_current_user),
+):
+    """Ubah status transaksi tanpa mengubah data lain."""
+    tx = session.get(Transaksi, tx_id)
+    if tx is None:
+        raise HTTPException(status_code=404, detail="Transaksi tidak ditemukan")
+    status = (body.status or "").strip().lower()
+    if status not in TRANSACTION_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail="Status transaksi harus draft, active, completed, atau archived",
+        )
+    if tx.status == status:
+        return {"success": True, "id": tx.id, "status": tx.status}
+    old = tx.status
+    tx.status = status
+    add_audit(
+        session,
+        user["id"],
+        "UPDATE_TRANSACTION_STATUS",
+        "transaksi",
+        tx.id,
+        f"Status transaksi {tx.nomor_transaksi}: {old} -> {status}",
+    )
+    session.commit()
+    session.refresh(tx)
+    return {"success": True, "id": tx.id, "status": tx.status}
 
 
 # ---------------------------------------------------------------------------
